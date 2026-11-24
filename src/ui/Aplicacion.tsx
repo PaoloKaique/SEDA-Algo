@@ -1,0 +1,552 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { buscarABB, crearABB, eliminarABB, insertarABB, type EstadoABB, type ResultadoABB } from '../motores/abb';
+import type { EstadoArbolB, moduloArbolB as ModuloArbolBTipo } from '../motores/arbolB';
+import { codigoABB } from '../motores/codigo/abb';
+import { cargarEjemplo, codigoOrdenados, grafosEjemploMST, simularOrdenados } from '../motores/ejemplos';
+import { prepararPasos, type PasoConLayout } from '../motores/layout';
+import type { moduloMST as ModuloMSTTipo } from '../motores/mst';
+import { codigoRecorridos, nombresRecorridos, recorrer, type Recorrido } from '../motores/recorridos';
+import type { AlgoritmoMST, ArbolVisual, Grafo, OrdenArbolB } from '../motores/tipos';
+import { VELOCIDADES, type Velocidad } from '../reproductor/reproductor';
+import { useReproductor } from '../reproductor/useReproductor';
+import {
+  ControlesOperarArbolB, ControlesOperarMST, PanelCodigo, PanelEditarAristaMST,
+  PanelExplicacion, PanelPropiedadesArbolB, PilaLlamadas,
+} from './Paneles';
+import { Pizarra, TarjetaAuxiliarMST } from './Pizarra';
+
+type Tema = 'claro' | 'oscuro';
+type Operacion = 'insertar' | 'buscar' | 'eliminar';
+
+type IdModuloBinario = 'abb' | 'avl';
+type IdModulo = IdModuloBinario | 'arbolB' | AlgoritmoMST;
+interface Modulo {
+  readonly id: IdModuloBinario;
+  readonly nombre: string;
+  readonly codigo: Readonly<Record<Operacion, readonly string[]>>;
+  readonly insertar: (estado: EstadoABB, valor: number) => ResultadoABB;
+  readonly buscar: (estado: EstadoABB, valor: number) => ResultadoABB;
+  readonly eliminar: (estado: EstadoABB, valor: number) => ResultadoABB;
+  readonly ejemplo: (id: number) => EstadoABB;
+  readonly demostracion: (id: number) => ResultadoABB;
+  readonly tituloDemo: string;
+}
+
+const moduloABB: Modulo = {
+  id: 'abb', nombre: 'Árbol binario de búsqueda', codigo: codigoABB,
+  insertar: insertarABB, buscar: buscarABB, eliminar: eliminarABB,
+  ejemplo: cargarEjemplo, demostracion: simularOrdenados, tituloDemo: 'Datos ordenados',
+};
+
+const acciones: Readonly<Record<Operacion, string>> = {
+  insertar: 'Insertar', buscar: 'Buscar', eliminar: 'Eliminar',
+};
+
+const codigoVacio: readonly string[] = Object.freeze([]);
+
+function leerTema(): Tema | null {
+  try {
+    const tema = localStorage.getItem('seda-tema');
+    return tema === 'claro' || tema === 'oscuro' ? tema : null;
+  } catch {
+    return null;
+  }
+}
+
+function useTema() {
+  const [manual, fijarManual] = useState<Tema | null>(leerTema);
+  const [sistema, fijarSistema] = useState<Tema>(() =>
+    matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+  const tema = manual ?? sistema;
+  useEffect(() => {
+    const consulta = matchMedia('(prefers-color-scheme: dark)');
+    const cambiar = () => fijarSistema(consulta.matches ? 'oscuro' : 'claro');
+    consulta.addEventListener('change', cambiar);
+    return () => consulta.removeEventListener('change', cambiar);
+  }, []);
+  useEffect(() => { document.documentElement.dataset.tema = tema; }, [tema]);
+
+  function alternarTema() {
+    const siguiente = tema === 'claro' ? 'oscuro' : 'claro';
+    fijarManual(siguiente);
+    try {
+      localStorage.setItem('seda-tema', siguiente);
+    } catch {
+      // El tema sigue disponible durante esta sesión.
+    }
+  }
+  return { tema, alternarTema };
+}
+
+function Icono({ children, className }: { children: ReactNode; className?: string }) {
+  return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
+}
+
+const arbolIcono = <><path d="m10.3 8-4.5 6.5m7.9-6.5 4.5 6.5" /><circle cx="12" cy="6" r="2.5" />
+  <circle cx="5" cy="17" r="2.5" /><circle cx="19" cy="17" r="2.5" /></>;
+
+function BarraLateral({ tema, alternarTema, actual, alCambiar }: {
+  tema: Tema; alternarTema: () => void; actual: IdModulo; alCambiar: (id: IdModulo) => void;
+}) {
+  const etiqueta = tema === 'claro' ? 'Activar modo oscuro' : 'Activar modo claro';
+  return <>
+    <nav className="barra-lateral" aria-label="Módulos del simulador">
+      <div className="marca-lateral"><div className="isotipo" aria-hidden="true">S</div><strong>SEDA<span>Algo</span></strong></div>
+      <p className="barra-lateral__rotulo">MÓDULOS</p>
+      <button className="modulo" aria-current={actual === 'abb' ? 'page' : undefined} aria-label="Árbol binario de búsqueda"
+        onClick={() => alCambiar('abb')}>
+        <Icono>{arbolIcono}</Icono><span>Árbol binario de búsqueda</span>
+      </button>
+      <button className="modulo" aria-current={actual === 'avl' ? 'page' : undefined} aria-label="Árbol AVL"
+        onClick={() => alCambiar('avl')}>
+        <Icono><path d="M12 3v3m-8 4h16M7 10l-4 7h8l-4-7m10 0-4 7h8l-4-7M12 7v13m-4 1h8" /></Icono>
+        <span>Árbol AVL</span>
+      </button>
+      <button className="modulo" aria-current={actual === 'arbolB' ? 'page' : undefined} aria-label="Árbol B"
+        onClick={() => alCambiar('arbolB')}>
+        <Icono><path d="M5 7h14v5H5zM3 16h6v4H3zm12 0h6v4h-6zM12 12v2H6v2m6-2h6v2" /></Icono>
+        <span>Árbol B</span>
+      </button>
+      <button className="modulo" aria-current={actual === 'prim' ? 'page' : undefined} aria-label="Prim"
+        onClick={() => alCambiar('prim')}>
+        <Icono><path d="m5 17 7-11 7 11M5 17h14" /><circle cx="12" cy="6" r="2" /><circle cx="5" cy="17" r="2" /><circle cx="19" cy="17" r="2" /></Icono>
+        <span>Prim</span>
+      </button>
+      <button className="modulo" aria-current={actual === 'kruskal' ? 'page' : undefined} aria-label="Kruskal"
+        onClick={() => alCambiar('kruskal')}>
+        <Icono><path d="m5 8 14 9M5 8l14-1M5 8v10" /><circle cx="5" cy="8" r="2" /><circle cx="19" cy="7" r="2" /><circle cx="5" cy="18" r="2" /><circle cx="19" cy="17" r="2" /></Icono>
+        <span>Kruskal</span>
+      </button>
+      <button className="modulo tema" onClick={alternarTema} aria-label={etiqueta}>
+        <Icono>{tema === 'claro' ? <path d="M20 15.1A8 8 0 0 1 9 4a8 8 0 1 0 11 11.1Z" /> :
+          <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>}</Icono>
+        <span>{etiqueta}</span>
+      </button>
+    </nav>
+    <div className="sombra-lateral" aria-hidden="true" />
+  </>;
+}
+
+interface EstadoVistaMST {
+  readonly grafo: Grafo;
+  readonly ejemploId: string;
+  readonly inicioId: number;
+}
+
+function crearEstadoInicialMST(): Record<AlgoritmoMST, EstadoVistaMST> {
+  const base = grafosEjemploMST[0];
+  const inicial: EstadoVistaMST = {
+    grafo: base.grafo,
+    ejemploId: base.id,
+    inicioId: base.grafo.vertices[0]?.id ?? 1,
+  };
+  return { prim: inicial, kruskal: inicial };
+}
+
+export function Aplicacion() {
+  const { tema, alternarTema } = useTema();
+  const [idActual, fijarIdActual] = useState<IdModulo>('abb');
+  const [modulo, fijarModulo] = useState<Modulo>(moduloABB);
+  const [moduloB, fijarModuloB] = useState<typeof ModuloArbolBTipo | null>(null);
+  const [moduloMST, fijarModuloMST] = useState<typeof ModuloMSTTipo | null>(null);
+  const [estados, fijarEstados] = useState(() => ({ abb: crearABB(), avl: crearABB() }));
+  const [estadoB, fijarEstadoB] = useState<EstadoArbolB>(() => Object.freeze({ arbol: null, orden: 3, siguienteId: 1 }));
+  const [estadosMST, fijarEstadosMST] = useState<Record<AlgoritmoMST, EstadoVistaMST>>(crearEstadoInicialMST);
+  const [contadorAleatorio, fijarContadorAleatorio] = useState(0);
+  const [estadoCarga, fijarEstadoCarga] = useState('');
+  const solicitud = useRef(0);
+  const estado = estados[modulo.id];
+  const [entrada, fijarEntrada] = useState('');
+  const [error, fijarError] = useState('');
+  const [errorArista, fijarErrorArista] = useState('');
+  const [contenido, fijarContenido] = useState<{ codigo: readonly string[]; titulo: string; recorrido?: Recorrido }>({
+    codigo: codigoVacio, titulo: '',
+  });
+  const reproductor = useReproductor<PasoConLayout<ArbolVisual>>();
+  const paso = reproductor.pasoActual;
+  const esArbolB = idActual === 'arbolB';
+  const esMST = idActual === 'prim' || idActual === 'kruskal';
+  const algoritmoMST: AlgoritmoMST | undefined = esMST ? idActual : undefined;
+  const estadoMST = algoritmoMST ? estadosMST[algoritmoMST] : undefined;
+  const arbolActual: ArbolVisual = paso
+    ? paso.arbol
+    : (estadoMST ? estadoMST.grafo : esArbolB ? estadoB.arbol : estado.arbol);
+  const { anterior, siguiente, alternar } = reproductor;
+
+  useEffect(() => {
+    function atajo(evento: KeyboardEvent) {
+      if (evento.altKey || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.defaultPrevented) return;
+      const destino = evento.target instanceof HTMLElement ? evento.target : null;
+      if (destino?.closest('input, select, textarea, [contenteditable], [tabindex="0"]')) return;
+      const accion = evento.key === 'ArrowLeft' ? anterior
+        : evento.key === 'ArrowRight' ? siguiente
+        : evento.code === 'Space' && !evento.repeat && !destino?.closest('button') ? alternar : null;
+      if (accion) {
+        evento.preventDefault();
+        accion();
+      }
+    }
+    window.addEventListener('keydown', atajo);
+    return () => window.removeEventListener('keydown', atajo);
+  }, [anterior, siguiente, alternar]);
+
+  function actualizarEstado(nuevo: EstadoABB) {
+    fijarEstados(previo => ({ ...previo, [modulo.id]: nuevo }));
+  }
+
+  function reiniciarPanel() {
+    fijarError('');
+    fijarErrorArista('');
+    fijarContenido({ codigo: codigoVacio, titulo: '' });
+    reproductor.cargar([]);
+  }
+
+  async function cambiarModulo(id: IdModulo) {
+    const turno = ++solicitud.current;
+    if (id === idActual) {
+      fijarEstadoCarga('');
+      return;
+    }
+    if (id === 'prim' || id === 'kruskal') {
+      fijarEstadoCarga(moduloMST ? '' : `Cargando ${id === 'prim' ? 'Prim' : 'Kruskal'}…`);
+      try {
+        const mod = moduloMST ?? (await import('../motores/mst')).moduloMST;
+        if (turno !== solicitud.current) return;
+        fijarModuloMST(mod);
+        fijarIdActual(id);
+        fijarEntrada('');
+        reiniciarPanel();
+        fijarEstadoCarga('');
+      } catch {
+        if (turno === solicitud.current) {
+          fijarEstadoCarga(`No se pudo cargar ${id === 'prim' ? 'Prim' : 'Kruskal'}. Intenta abrirlo otra vez.`);
+        }
+      }
+      return;
+    }
+    if (id === 'arbolB') {
+      fijarEstadoCarga(moduloB ? '' : 'Cargando Árbol B…');
+      try {
+        const mod = moduloB ?? (await import('../motores/arbolB')).moduloArbolB;
+        if (turno !== solicitud.current) return;
+        fijarModuloB(mod);
+        fijarIdActual('arbolB');
+        fijarEntrada('');
+        reiniciarPanel();
+        fijarEstadoCarga('');
+      } catch {
+        if (turno === solicitud.current) fijarEstadoCarga('No se pudo cargar el Árbol B. Intenta abrirlo otra vez.');
+      }
+      return;
+    }
+
+    fijarEstadoCarga(id === 'avl' ? 'Cargando AVL…' : '');
+    try {
+      const nuevo = id === 'abb' ? moduloABB : (await import('../motores/avl')).moduloAVL;
+      if (turno !== solicitud.current) return;
+      fijarModulo(nuevo);
+      fijarIdActual(id);
+      fijarEntrada('');
+      reiniciarPanel();
+      fijarEstadoCarga('');
+    } catch {
+      if (turno === solicitud.current) fijarEstadoCarga('No se pudo cargar el AVL. Intenta abrirlo otra vez.');
+    }
+  }
+
+  function leerValorEntero(): number | null {
+    const texto = entrada.trim();
+    const valor = Number(texto);
+    if (!/^[+-]?\d+$/.test(texto) || !Number.isInteger(valor) || valor < -999 || valor > 999) {
+      fijarError(texto ? 'Usa un entero entre −999 y 999.' : 'Escribe un valor para continuar.');
+      return null;
+    }
+    return valor;
+  }
+
+  function cargarOperacion(resultado: ResultadoABB, titulo: string, codigo: readonly string[], recorrido?: Recorrido) {
+    actualizarEstado(resultado.estado);
+    fijarContenido({ codigo, titulo, recorrido });
+    reproductor.cargar(prepararPasos(resultado.pasos));
+    reproductor.reproducir();
+  }
+
+  function operar(operacion: Operacion) {
+    const valor = leerValorEntero();
+    if (valor === null) return;
+    const resultado = modulo[operacion](estado, valor);
+    const ultimo = resultado.pasos.at(-1);
+    fijarError(ultimo?.tipo === 'duplicado' ? ultimo.mensaje : '');
+    cargarOperacion(resultado, `${acciones[operacion]} ${valor}`, modulo.codigo[operacion]);
+  }
+
+  function operarB(operacion: 'insertar' | 'buscar') {
+    const valor = leerValorEntero();
+    if (valor === null || !moduloB) return;
+    const resultado = moduloB[operacion](estadoB, valor);
+    const ultimo = resultado.pasos.at(-1);
+    fijarError(ultimo?.tipo === 'duplicado' ? ultimo.mensaje : '');
+    fijarEstadoB(resultado.estado);
+    fijarContenido({ codigo: moduloB.codigo[operacion], titulo: `${acciones[operacion]} ${valor}` });
+    reproductor.cargar(prepararPasos(resultado.pasos));
+    reproductor.reproducir();
+  }
+
+  function cambiarOrdenB(nuevoOrden: OrdenArbolB) {
+    fijarEstadoB(previo => moduloB
+      ? moduloB.crear(nuevoOrden, previo.siguienteId)
+      : Object.freeze({ arbol: null, orden: nuevoOrden, siguienteId: previo.siguienteId }));
+    fijarEntrada('');
+    reiniciarPanel();
+  }
+
+  function restablecerB(modo: 'limpiar' | 'ejemplo') {
+    if (!moduloB) return;
+    fijarEstadoB(previo => modo === 'ejemplo'
+      ? moduloB.ejemplo(previo.orden, previo.siguienteId)
+      : moduloB.crear(previo.orden, previo.siguienteId));
+    reiniciarPanel();
+  }
+
+  function iniciarRecorrido(recorrido: Recorrido) {
+    fijarError('');
+    cargarOperacion({ estado, pasos: recorrer(estado.arbol, recorrido) },
+      nombresRecorridos[recorrido], codigoRecorridos[recorrido], recorrido);
+  }
+
+  function restablecer(modo: 'limpiar' | 'ejemplo') {
+    const { siguienteId } = estado;
+    actualizarEstado(modo === 'ejemplo' ? modulo.ejemplo(siguienteId) : { ...crearABB(), siguienteId });
+    reiniciarPanel();
+  }
+
+  function demostrar() {
+    fijarError('');
+    cargarOperacion(modulo.demostracion(estado.siguienteId), modulo.tituloDemo, codigoOrdenados);
+  }
+
+  function enviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    operar('insertar');
+  }
+
+  function actualizarEstadoMST(algoritmo: AlgoritmoMST, transformar: (previo: EstadoVistaMST) => EstadoVistaMST) {
+    fijarEstadosMST(previo => ({ ...previo, [algoritmo]: transformar(previo[algoritmo]) }));
+  }
+
+  function seleccionarEjemploMST(ejemploId: string) {
+    if (!algoritmoMST) return;
+    const encontrado = grafosEjemploMST.find(e => e.id === ejemploId);
+    if (!encontrado) return;
+    actualizarEstadoMST(algoritmoMST, () => ({
+      grafo: encontrado.grafo,
+      ejemploId: encontrado.id,
+      inicioId: encontrado.grafo.vertices[0]?.id ?? 1,
+    }));
+    reiniciarPanel();
+  }
+
+  function generarAleatorioMST() {
+    if (!algoritmoMST || !moduloMST) return;
+    const grafo = moduloMST.generarAleatorio();
+    const siguiente = contadorAleatorio + 1;
+    fijarContadorAleatorio(siguiente);
+    actualizarEstadoMST(algoritmoMST, () => ({
+      grafo,
+      ejemploId: `aleatorio-${siguiente}`,
+      inicioId: grafo.vertices[0]?.id ?? 1,
+    }));
+    reiniciarPanel();
+  }
+
+  function cambiarInicioPrim(inicioId: number) {
+    if (algoritmoMST !== 'prim') return;
+    actualizarEstadoMST('prim', previo => ({ ...previo, inicioId }));
+    reiniciarPanel();
+  }
+
+  function agregarVerticeMST() {
+    if (!algoritmoMST || !moduloMST || !estadoMST) return;
+    const res = moduloMST.agregarVertice(estadoMST.grafo);
+    if (res.error) {
+      fijarError(res.error);
+      return;
+    }
+    actualizarEstadoMST(algoritmoMST, previo => ({ ...previo, grafo: res.grafo }));
+    reiniciarPanel();
+  }
+
+  function agregarAristaMST(origenId: number, destinoId: number, pesoTexto: string): boolean {
+    if (!algoritmoMST || !moduloMST || !estadoMST) return false;
+    const texto = pesoTexto.trim();
+    const peso = Number(texto);
+    if (!/^[+-]?\d+$/.test(texto) || !Number.isInteger(peso)) {
+      fijarErrorArista(texto ? 'El peso debe ser un entero entre 1 y 99.' : 'Escribe un peso para la arista.');
+      return false;
+    }
+    const res = moduloMST.agregarArista(estadoMST.grafo, origenId, destinoId, peso);
+    if (res.error) {
+      fijarErrorArista(res.error);
+      return false;
+    }
+    actualizarEstadoMST(algoritmoMST, previo => ({ ...previo, grafo: res.grafo }));
+    reiniciarPanel();
+    return true;
+  }
+
+  function ejecutarAlgoritmoMST() {
+    if (!algoritmoMST || !moduloMST || !estadoMST) return;
+    fijarError('');
+    fijarErrorArista('');
+    const resultado = algoritmoMST === 'prim'
+      ? moduloMST.ejecutarPrim(estadoMST.grafo, estadoMST.inicioId)
+      : moduloMST.ejecutarKruskal(estadoMST.grafo);
+    const etiquetaInicio = estadoMST.grafo.vertices.find(v => v.id === estadoMST.inicioId)?.etiqueta;
+    const titulo = algoritmoMST === 'prim'
+      ? `Prim${etiquetaInicio ? ` (desde ${etiquetaInicio})` : ''}`
+      : 'Kruskal';
+    fijarContenido({ codigo: moduloMST.codigo[algoritmoMST], titulo });
+    reproductor.cargar(prepararPasos(resultado.pasos));
+    reproductor.reproducir();
+  }
+
+  function reiniciarMST() {
+    if (!algoritmoMST || !moduloMST || !estadoMST) return;
+    actualizarEstadoMST(algoritmoMST, previo => ({ ...previo, grafo: moduloMST.reiniciarGrafo(previo.grafo) }));
+    reiniciarPanel();
+  }
+
+  const cantidadPasos = reproductor.pasos.length;
+  const estadoPasado = esMST
+    ? (!!paso && reproductor.indice < cantidadPasos - 1)
+    : (!!paso && paso.arbol !== (esArbolB ? estadoB.arbol : estado.arbol));
+  return <main className="aplicacion">
+    <section className="pantalla-pequena">
+      <div className="isotipo" aria-hidden="true">S</div>
+      <p className="rotulo">SEDA ALGO</p><h1>Un poco más de espacio</h1>
+      <p>Abre el simulador en una computadora o amplía la ventana a 1024 píxeles para ver la pizarra completa.</p>
+    </section>
+    <div className="simulador">
+      <BarraLateral tema={tema} alternarTema={alternarTema} actual={idActual} alCambiar={cambiarModulo} />
+      <header className="cabecera">
+        <div><h1>SEDA<span>Algo</span></h1><p>Laboratorio de estructuras de datos</p></div>
+        <span className="chip cabecera__estado" role="status"><i /> {estadoCarga || (esMST ? 'Simulador de grafos (MST)' : 'Simulador de árboles')}</span>
+      </header>
+      <div className="espacio">
+        <Pizarra
+          key={esMST ? `${idActual}-${estadoMST!.ejemploId}` : esArbolB ? `arbolB-${estadoB.orden}` : idActual}
+          titulo={esMST ? (idActual === 'prim' ? 'Algoritmo de Prim (MST)' : 'Algoritmo de Kruskal (MST)') : esArbolB ? 'Árbol B' : modulo.nombre}
+          avl={idActual === 'avl'}
+          orden={esArbolB ? estadoB.orden : undefined}
+          algoritmoMST={algoritmoMST}
+          costoMST={esMST ? paso?.auxiliarMST?.costoTotal : undefined}
+          arbol={arbolActual} resaltados={paso?.resaltados} velocidad={reproductor.velocidad}
+          alCargar={() => esMST ? seleccionarEjemploMST(grafosEjemploMST[0].id) : esArbolB ? restablecerB('ejemplo') : restablecer('ejemplo')}
+          overlay={esMST && paso?.auxiliarMST
+            ? <TarjetaAuxiliarMST auxiliar={paso.auxiliarMST} />
+            : (!esMST && paso && contenido.recorrido
+                ? <PilaLlamadas paso={paso} esCola={contenido.recorrido === 'niveles'} /> : undefined)} />
+        <aside className="columna" aria-label="Código y explicación">
+          <PanelCodigo codigo={contenido.codigo} titulo={contenido.titulo} linea={paso?.lineaCodigo} />
+          <PanelExplicacion pasos={reproductor.pasos} indice={reproductor.indice} alSaltar={reproductor.ir}
+            mensajeVacio={esMST
+              ? `Selecciona un grafo o edita nodos y aristas, luego pulsa Ejecutar ${idActual === 'prim' ? 'Prim' : 'Kruskal'}.`
+              : esArbolB
+                ? 'Inserta o busca un valor en el Árbol B. Aquí podrás leer lo que ocurre en cada paso.'
+                : undefined} />
+        </aside>
+      </div>
+      <footer className="barra-acciones" aria-label="Controles del simulador">
+        {esMST && estadoMST && algoritmoMST ? <>
+          <ControlesOperarMST
+            algoritmo={algoritmoMST}
+            ejemplos={grafosEjemploMST}
+            ejemploId={estadoMST.ejemploId}
+            vertices={estadoMST.grafo.vertices}
+            inicioId={estadoMST.inicioId}
+            error={error}
+            reproduciendo={reproductor.reproduciendo}
+            estadoPasado={estadoPasado}
+            puedeReiniciar={cantidadPasos > 0}
+            alSeleccionarEjemplo={seleccionarEjemploMST}
+            alAleatorio={generarAleatorioMST}
+            alCambiarInicio={cambiarInicioPrim}
+            alEjecutar={ejecutarAlgoritmoMST}
+            alAgregarVertice={agregarVerticeMST}
+            alLimpiarMarcas={reiniciarMST}
+          />
+          <PanelEditarAristaMST
+            vertices={estadoMST.grafo.vertices}
+            errorArista={errorArista}
+            alLimpiarError={() => fijarErrorArista('')}
+            alAgregarArista={agregarAristaMST}
+          />
+        </> : esArbolB ? <>
+          <ControlesOperarArbolB
+            orden={estadoB.orden}
+            entrada={entrada}
+            error={error}
+            reproduciendo={reproductor.reproduciendo}
+            estadoPasado={estadoPasado}
+            puedeLimpiar={!!estadoB.arbol || cantidadPasos > 0}
+            alCambiarOrden={cambiarOrdenB}
+            alCambiarEntrada={valor => { fijarEntrada(valor); fijarError(''); }}
+            alInsertar={() => operarB('insertar')}
+            alBuscar={() => operarB('buscar')}
+            alEjemplo={() => restablecerB('ejemplo')}
+            alLimpiar={() => restablecerB('limpiar')}
+          />
+          <PanelPropiedadesArbolB orden={estadoB.orden} />
+        </> : <>
+          <section className="grupo-control">
+            <div className="titulo-grupo"><span className="rotulo">OPERAR</span>
+              {estadoPasado && <span className="paso-previo" title="La próxima operación parte del resultado final.">Vista de un paso anterior</span>}
+            </div>
+            <form className="fila-control" onSubmit={enviar} noValidate>
+              <input aria-label="Valor entero" aria-invalid={!!error} aria-describedby={error ? 'error-valor' : undefined}
+                value={entrada} onChange={event => { fijarEntrada(event.target.value); fijarError(''); }}
+                placeholder="Valor" inputMode="text" autoComplete="off" maxLength={12} />
+              <button type="submit" className={reproductor.reproduciendo ? '' : 'principal'}>Insertar</button>
+              <button type="button" onClick={() => operar('buscar')}>Buscar</button>
+              <button type="button" onClick={() => operar('eliminar')}>Eliminar</button>
+            </form>
+            <div className="fila-secundaria">
+              {error ? <span id="error-valor" className="error" role="alert">{error}</span> : <>
+                <button onClick={demostrar} title="Inicia un árbol nuevo con siete valores ascendentes">{modulo.tituloDemo}</button>
+                <button onClick={() => restablecer('limpiar')} disabled={!estado.arbol && !cantidadPasos}>Limpiar</button>
+              </>}
+            </div>
+          </section>
+          <section className="grupo-control grupo-recorrer">
+            <p className="rotulo">RECORRER</p>
+            <div className="fila-control">
+              {(Object.keys(nombresRecorridos) as Recorrido[]).map(recorrido =>
+                <button key={recorrido} onClick={() => iniciarRecorrido(recorrido)}
+                  aria-pressed={contenido.recorrido === recorrido}>{nombresRecorridos[recorrido]}</button>)}
+            </div>
+          </section>
+        </>}
+        <section className="grupo-control grupo-reproductor">
+          <div className="titulo-grupo"><span className="rotulo">REPRODUCIR</span><span className="conteo-pasos">{cantidadPasos ? `${reproductor.indice + 1} / ${cantidadPasos}` : 'Sin pasos'}</span></div>
+          <div className="fila-control">
+            <button className="icono-control" onClick={reproductor.anterior} disabled={reproductor.indice <= 0} aria-label="Paso anterior">
+              <Icono><path d="m14 6-6 6 6 6" /></Icono>
+            </button>
+            <button className={`icono-control ${reproductor.reproduciendo ? 'principal' : ''}`} onClick={reproductor.alternar}
+              disabled={cantidadPasos <= 1} aria-label={reproductor.reproduciendo ? 'Pausar' : 'Reproducir'}>
+              <Icono>{reproductor.reproduciendo ? <path d="M9 6v12m6-12v12" /> : <path d="m9 5 10 7-10 7z" />}</Icono>
+            </button>
+            <button className="icono-control" onClick={reproductor.siguiente} disabled={reproductor.indice >= cantidadPasos - 1} aria-label="Paso siguiente">
+              <Icono><path d="m10 6 6 6-6 6" /></Icono>
+            </button>
+            <select aria-label="Velocidad" value={reproductor.velocidad}
+              onChange={evento => reproductor.cambiarVelocidad(Number(evento.target.value) as Velocidad)}>
+              {VELOCIDADES.map(velocidad => <option key={velocidad} value={velocidad}>{String(velocidad).replace('.', ',')}×</option>)}
+            </select>
+          </div>
+        </section>
+      </footer>
+    </div>
+  </main>;
+}

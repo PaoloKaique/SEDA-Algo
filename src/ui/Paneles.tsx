@@ -1,0 +1,318 @@
+import { memo, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import type { EjemploGrafoMST } from '../motores/ejemplos';
+import type { AlgoritmoMST, ArbolVisual, OrdenArbolB, Paso, VerticeGrafo } from '../motores/tipos';
+
+const tokensPython = /\b(def|while|if|else|elif|return|for|in|is|not|and|or|continue|break|lambda|None|True|False)\b|([A-Za-z_]\w*)(?=\()|(\b\d+\b)/g;
+
+function colorear(linea: string) {
+  const partes = [];
+  let inicio = 0;
+  for (const coincidencia of linea.matchAll(tokensPython)) {
+    const indice = coincidencia.index;
+    partes.push(linea.slice(inicio, indice));
+    const clase = coincidencia[1] ? 'palabra' : coincidencia[2] ? 'funcion' : 'numero';
+    partes.push(<span className={`sintaxis-${clase}`} key={indice}>{coincidencia[0]}</span>);
+    inicio = indice + coincidencia[0].length;
+  }
+  partes.push(linea.slice(inicio) || ' ');
+  return partes;
+}
+
+const LineaCodigo = memo(function LineaCodigo({ linea, numero, activa }: {
+  linea: string; numero: number; activa: boolean;
+}) {
+  return <div className="linea-codigo" data-activa={activa} aria-current={activa ? 'step' : undefined}>
+    <span className="numero-linea" aria-hidden="true">{numero}</span><code>{colorear(linea)}</code>
+  </div>;
+});
+
+export function PanelCodigo({ codigo, titulo, linea }: {
+  codigo: readonly string[]; titulo: string; linea?: number;
+}) {
+  const listado = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = listado.current;
+    const activa = el?.querySelector<HTMLElement>('[data-activa="true"]');
+    if (!el || !activa) return;
+    const margen = 8;
+    const arriba = activa.offsetTop;
+    const abajo = arriba + activa.offsetHeight;
+    if (arriba < el.scrollTop + margen) el.scrollTop = arriba - margen;
+    else if (abajo > el.scrollTop + el.clientHeight - margen) el.scrollTop = abajo - el.clientHeight + margen;
+  }, [codigo, linea]);
+
+  return <section className="panel panel-codigo" aria-labelledby="titulo-codigo">
+    <header className="cabecera-panel">
+      <div><p className="rotulo">EN EJECUCIÓN</p><h2 id="titulo-codigo">{titulo || 'Código'}</h2></div>
+      <span className="chip">Python</span>
+    </header>
+    {codigo.length > 0 ? <div className="listado-codigo" ref={listado} tabIndex={0} aria-label="Código Python">
+      {codigo.map((texto, i) => <LineaCodigo key={i} linea={texto} numero={i + 1} activa={i + 1 === linea} />)}
+    </div> : <p className="panel-vacio">Elige una operación para seguir su código línea por línea.</p>}
+  </section>;
+}
+
+const TAMANO_BLOQUE = 100;
+
+export function PanelExplicacion({ pasos, indice, alSaltar, mensajeVacio }: {
+  pasos: readonly Paso<ArbolVisual>[]; indice: number; alSaltar: (indice: number) => void; mensajeVacio?: string;
+}) {
+  const [historial, mostrarHistorial] = useState(false);
+  const [paginaManual, fijarPagina] = useState<{ pasos: readonly Paso<ArbolVisual>[]; bloque: number } | null>(null);
+  const paso = pasos[indice];
+  const bloqueActivo = Math.max(0, Math.floor(indice / TAMANO_BLOQUE));
+  const totalBloques = Math.max(1, Math.ceil(pasos.length / TAMANO_BLOQUE));
+  const bloque = paginaManual?.pasos === pasos ? paginaManual.bloque : bloqueActivo;
+  const inicio = bloque * TAMANO_BLOQUE;
+  const lista = useRef<HTMLOListElement>(null);
+
+  useLayoutEffect(() => {
+    const el = lista.current;
+    const activo = el?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!el || !activo) return;
+    const arriba = activo.offsetTop;
+    if (arriba < el.scrollTop || arriba + activo.offsetHeight > el.scrollTop + el.clientHeight) {
+      el.scrollTop = arriba - el.clientHeight / 3;
+    }
+  }, [historial, indice, pasos, bloque]);
+
+  return <section className="panel panel-explicacion" aria-label="Explicación e historial">
+    <div className="pestanas" role="group" aria-label="Vista del panel">
+      <button type="button" aria-pressed={!historial} onClick={() => mostrarHistorial(false)}>Explicación</button>
+      <button type="button" aria-pressed={historial} onClick={() => { fijarPagina(null); mostrarHistorial(true); }}>Historial</button>
+    </div>
+    {historial && pasos.length > 0 ? <>
+      {totalBloques > 1 && <div className="paginas-historial">
+        <button onClick={() => fijarPagina({ pasos, bloque: bloque - 1 })} disabled={bloque === 0} aria-label="Página anterior del historial">‹</button>
+        <span>{inicio + 1}–{Math.min(inicio + TAMANO_BLOQUE, pasos.length)} de {pasos.length}</span>
+        <button onClick={() => fijarPagina({ pasos, bloque: bloque + 1 })} disabled={bloque + 1 === totalBloques} aria-label="Página siguiente del historial">›</button>
+      </div>}
+      <ol className="historial" ref={lista}>
+        {pasos.slice(inicio, inicio + TAMANO_BLOQUE).map((entrada, i) => <li key={inicio + i}>
+          <button aria-current={inicio + i === indice ? 'step' : undefined} onClick={() => {
+            alSaltar(inicio + i);
+            fijarPagina(null);
+          }}>
+            <span>{inicio + i + 1}</span>{entrada.mensaje}
+          </button>
+        </li>)}
+      </ol>
+    </> : <div className="explicacion">
+      {paso && !historial && <p className="rotulo">PASO {indice + 1} DE {pasos.length}</p>}
+      <p aria-live="polite">{historial
+        ? 'Todavía no hay pasos en el historial.'
+        : paso?.mensaje ?? mensajeVacio ?? 'Inserta, busca o elimina un valor. Aquí podrás leer lo que ocurre en cada paso.'}</p>
+    </div>}
+  </section>;
+}
+
+export function PilaLlamadas({ paso, esCola }: { paso: Paso<ArbolVisual>; esCola: boolean }) {
+  const marcos = paso.pila;
+  const salida = paso.salida ?? [];
+  return <aside className="recorrido-flotante" aria-label={esCola ? 'Cola y salida del recorrido' : 'Pila y salida del recorrido'}>
+    <p className="rotulo">{esCola ? 'COLA' : 'PILA DE LLAMADAS'}</p>
+    <div className="fichas" aria-label={esCola ? 'Frente de la cola primero' : 'Cima de la pila primero'}>
+      {marcos.length === 0 ? <span className="sin-fichas">Vacía</span> : marcos.map(({ id, valor }, i) =>
+        <span className="ficha" key={id} data-primero={i === 0}>{valor}</span>)}
+    </div>
+    <p className="rotulo salida-rotulo">SALIDA</p>
+    <div className="fichas salida-fichas" aria-label="Valores emitidos">
+      {salida.length === 0 ? <span className="sin-fichas">Aún sin valores</span> : salida.map(valor =>
+        <span className="ficha ficha-salida" key={valor}>{valor}</span>)}
+    </div>
+  </aside>;
+}
+
+const ordenesB: readonly OrdenArbolB[] = [3, 4, 5];
+
+export function ControlesOperarArbolB({
+  orden,
+  entrada,
+  error,
+  reproduciendo,
+  estadoPasado,
+  puedeLimpiar,
+  alCambiarOrden,
+  alCambiarEntrada,
+  alInsertar,
+  alBuscar,
+  alEjemplo,
+  alLimpiar,
+}: {
+  orden: OrdenArbolB;
+  entrada: string;
+  error: string;
+  reproduciendo: boolean;
+  estadoPasado: boolean;
+  puedeLimpiar: boolean;
+  alCambiarOrden: (orden: OrdenArbolB) => void;
+  alCambiarEntrada: (valor: string) => void;
+  alInsertar: () => void;
+  alBuscar: () => void;
+  alEjemplo: () => void;
+  alLimpiar: () => void;
+}) {
+  function enviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    alInsertar();
+  }
+
+  return <section className="grupo-control">
+    <div className="titulo-grupo"><span className="rotulo">OPERAR</span>
+      {estadoPasado && <span className="paso-previo" title="La próxima operación parte del resultado final.">Vista de un paso anterior</span>}
+    </div>
+    <form className="fila-control" onSubmit={enviar} noValidate>
+      <select aria-label="Orden m del Árbol B" title="Orden m del Árbol B (reinicia el árbol al cambiar)"
+        value={orden} onChange={evento => alCambiarOrden(Number(evento.target.value) as OrdenArbolB)}>
+        {ordenesB.map(m => <option key={m} value={m}>m = {m}</option>)}
+      </select>
+      <input aria-label="Valor entero" aria-invalid={!!error} aria-describedby={error ? 'error-valor' : undefined}
+        value={entrada} onChange={evento => alCambiarEntrada(evento.target.value)}
+        placeholder="Valor" inputMode="text" autoComplete="off" maxLength={12} />
+      <button type="submit" className={reproduciendo ? '' : 'principal'}>Insertar</button>
+      <button type="button" onClick={alBuscar}>Buscar</button>
+    </form>
+    <div className="fila-secundaria">
+      {error ? <span id="error-valor" className="error" role="alert">{error}</span> : <>
+        <button type="button" onClick={alEjemplo} title="Carga un Árbol B de ejemplo para el orden seleccionado">Ejemplo</button>
+        <button type="button" onClick={alLimpiar} disabled={!puedeLimpiar}>Limpiar</button>
+      </>}
+    </div>
+  </section>;
+}
+
+export function PanelPropiedadesArbolB({ orden }: { orden: OrdenArbolB }) {
+  const maxClaves = orden - 1;
+  const minClaves = Math.ceil(orden / 2) - 1;
+  return <section className="grupo-control grupo-recorrer" aria-label="Propiedades del Árbol B">
+    <p className="rotulo">PROPIEDADES (ORDEN m = {orden})</p>
+    <div className="propiedades-b">
+      <span>Máx. claves: {maxClaves}</span>
+      <span>Mín. claves: {minClaves}</span>
+      <span>Máx. hijos: {orden}</span>
+      <span>Split: {orden} claves</span>
+    </div>
+  </section>;
+}
+
+export function ControlesOperarMST({
+  algoritmo,
+  ejemplos,
+  ejemploId,
+  vertices,
+  inicioId,
+  error,
+  reproduciendo,
+  estadoPasado,
+  puedeReiniciar,
+  alSeleccionarEjemplo,
+  alAleatorio,
+  alCambiarInicio,
+  alEjecutar,
+  alAgregarVertice,
+  alLimpiarMarcas,
+}: {
+  algoritmo: AlgoritmoMST;
+  ejemplos: readonly EjemploGrafoMST[];
+  ejemploId: string;
+  vertices: readonly VerticeGrafo[];
+  inicioId: number;
+  error: string;
+  reproduciendo: boolean;
+  estadoPasado: boolean;
+  puedeReiniciar: boolean;
+  alSeleccionarEjemplo: (id: string) => void;
+  alAleatorio: () => void;
+  alCambiarInicio: (id: number) => void;
+  alEjecutar: () => void;
+  alAgregarVertice: () => void;
+  alLimpiarMarcas: () => void;
+}) {
+  const esPredefinido = ejemplos.some(e => e.id === ejemploId);
+  return <section className="grupo-control">
+    <div className="titulo-grupo"><span className="rotulo">OPERAR</span>
+      {estadoPasado && <span className="paso-previo" title="La próxima operación parte del grafo actual.">Vista de un paso anterior</span>}
+    </div>
+    <div className="fila-control">
+      <select className="select-ejemplo" aria-label="Grafo predefinido"
+        value={esPredefinido ? ejemploId : 'personalizado'}
+        onChange={evento => alSeleccionarEjemplo(evento.target.value)}>
+        {ejemplos.map(ejemplo => <option key={ejemplo.id} value={ejemplo.id}>{ejemplo.nombre}</option>)}
+        {!esPredefinido && <option value="personalizado" disabled>Personalizado</option>}
+      </select>
+      <button type="button" onClick={alAleatorio} title="Generar grafo conexo aleatorio">Aleatorio</button>
+      {algoritmo === 'prim' && (
+        <select aria-label="Vértice inicial" title="Vértice inicial para Prim"
+          value={vertices.some(v => v.id === inicioId) ? inicioId : (vertices[0]?.id ?? '')}
+          onChange={evento => alCambiarInicio(Number(evento.target.value))}
+          disabled={vertices.length === 0}>
+          {vertices.map(v => <option key={v.id} value={v.id}>Inicio: {v.etiqueta}</option>)}
+        </select>
+      )}
+      <button type="button" className={reproduciendo ? '' : 'principal'} onClick={alEjecutar}
+        disabled={vertices.length === 0}>
+        Ejecutar {algoritmo === 'prim' ? 'Prim' : 'Kruskal'}
+      </button>
+    </div>
+    <div className="fila-secundaria">
+      {error ? <span id="error-valor" className="error" role="alert">{error}</span> : <>
+        <button type="button" onClick={alAgregarVertice} title="Añadir un nuevo vértice al grafo">+ Nodo</button>
+        <button type="button" onClick={alLimpiarMarcas} disabled={!puedeReiniciar}>Reiniciar</button>
+      </>}
+    </div>
+  </section>;
+}
+
+export function PanelEditarAristaMST({
+  vertices,
+  errorArista,
+  alLimpiarError,
+  alAgregarArista,
+}: {
+  vertices: readonly VerticeGrafo[];
+  errorArista: string;
+  alLimpiarError: () => void;
+  alAgregarArista: (origenId: number, destinoId: number, pesoTexto: string) => boolean;
+}) {
+  const [origen, fijarOrigen] = useState<number>(() => vertices[0]?.id ?? 1);
+  const [destino, fijarDestino] = useState<number>(() => vertices[1]?.id ?? vertices[0]?.id ?? 2);
+  const [peso, fijarPeso] = useState('');
+
+  const origenValido = vertices.some(v => v.id === origen) ? origen : (vertices[0]?.id ?? 0);
+  const destinoValido = vertices.some(v => v.id === destino)
+    ? destino
+    : (vertices.find(v => v.id !== origenValido)?.id ?? vertices[0]?.id ?? 0);
+
+  function enviar(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault();
+    if (vertices.length < 2) return;
+    if (alAgregarArista(origenValido, destinoValido, peso)) {
+      fijarPeso('');
+    }
+  }
+
+  return <section className="grupo-control grupo-recorrer" aria-label="Añadir arista ponderada">
+    <p className="rotulo">AÑADIR ARISTA</p>
+    <form className="fila-control fila-arista" onSubmit={enviar} noValidate>
+      <select aria-label="Vértice origen" value={origenValido || ''} disabled={vertices.length < 2}
+        onChange={evento => { fijarOrigen(Number(evento.target.value)); alLimpiarError(); }}>
+        {vertices.map(v => <option key={v.id} value={v.id}>{v.etiqueta}</option>)}
+      </select>
+      <select aria-label="Vértice destino" value={destinoValido || ''} disabled={vertices.length < 2}
+        onChange={evento => { fijarDestino(Number(evento.target.value)); alLimpiarError(); }}>
+        {vertices.map(v => <option key={v.id} value={v.id}>{v.etiqueta}</option>)}
+      </select>
+      <input aria-label="Peso de la arista" aria-invalid={!!errorArista}
+        aria-describedby={errorArista ? 'error-arista' : undefined}
+        value={peso} onChange={evento => { fijarPeso(evento.target.value); alLimpiarError(); }}
+        placeholder="Peso" inputMode="numeric" autoComplete="off" maxLength={3}
+        disabled={vertices.length < 2} />
+      <button type="submit" disabled={vertices.length < 2}>+ Arista</button>
+    </form>
+    <div className="fila-secundaria">
+      {errorArista
+        ? <span id="error-arista" className="error" role="alert">{errorArista}</span>
+        : <span className="ayuda-mst">Peso entero entre 1 y 99</span>}
+    </div>
+  </section>;
+}

@@ -278,6 +278,7 @@ export function Aplicacion() {
     const resultado = modulo[operacion](estado, valor);
     const ultimo = resultado.pasos.at(-1);
     fijarError(ultimo?.tipo === 'duplicado' ? ultimo.mensaje : '');
+    fijarEntrada('');
     cargarOperacion(resultado, `${acciones[operacion]} ${valor}`, modulo.codigo[operacion]);
   }
 
@@ -287,6 +288,7 @@ export function Aplicacion() {
     const resultado = moduloB[operacion](estadoB, valor);
     const ultimo = resultado.pasos.at(-1);
     fijarError(ultimo?.tipo === 'duplicado' ? ultimo.mensaje : '');
+    fijarEntrada('');
     fijarEstadoB(resultado.estado);
     fijarContenido({ codigo: moduloB.codigo[operacion], titulo: `${acciones[operacion]} ${valor}` });
     reproductor.cargar(prepararPasos(resultado.pasos));

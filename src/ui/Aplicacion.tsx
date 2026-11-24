@@ -46,7 +46,7 @@ const codigoVacio: readonly string[] = Object.freeze([]);
 
 function leerTema(): Tema | null {
   try {
-    const tema = localStorage.getItem('seda-tema');
+    const tema = localStorage.getItem('bosquejo-tema');
     return tema === 'claro' || tema === 'oscuro' ? tema : null;
   } catch {
     return null;
@@ -70,7 +70,7 @@ function useTema() {
     const siguiente = tema === 'claro' ? 'oscuro' : 'claro';
     fijarManual(siguiente);
     try {
-      localStorage.setItem('seda-tema', siguiente);
+      localStorage.setItem('bosquejo-tema', siguiente);
     } catch {
       // El tema sigue disponible durante esta sesión.
     }
@@ -92,11 +92,11 @@ function BarraLateral({ tema, alternarTema, actual, alCambiar }: {
   const etiqueta = tema === 'claro' ? 'Activar modo oscuro' : 'Activar modo claro';
   return <>
     <nav className="barra-lateral" aria-label="Módulos del simulador">
-      <div className="marca-lateral"><div className="isotipo" aria-hidden="true">S</div><strong>SEDA<span>Algo</span></strong></div>
+      <div className="marca-lateral"><div className="isotipo" aria-hidden="true">B</div><strong>Bosquejo</strong></div>
       <p className="barra-lateral__rotulo">MÓDULOS</p>
-      <button className="modulo" aria-current={actual === 'abb' ? 'page' : undefined} aria-label="Árbol binario de búsqueda"
+      <button className="modulo" aria-current={actual === 'abb' ? 'page' : undefined} aria-label="Árbol BB"
         onClick={() => alCambiar('abb')}>
-        <Icono>{arbolIcono}</Icono><span>Árbol binario de búsqueda</span>
+        <Icono>{arbolIcono}</Icono><span>Árbol BB</span>
       </button>
       <button className="modulo" aria-current={actual === 'avl' ? 'page' : undefined} aria-label="Árbol AVL"
         onClick={() => alCambiar('avl')}>
@@ -423,14 +423,14 @@ export function Aplicacion() {
     : (!!paso && paso.arbol !== (esArbolB ? estadoB.arbol : estado.arbol));
   return <main className="aplicacion">
     <section className="pantalla-pequena">
-      <div className="isotipo" aria-hidden="true">S</div>
-      <p className="rotulo">SEDA ALGO</p><h1>Un poco más de espacio</h1>
+      <div className="isotipo" aria-hidden="true">B</div>
+      <p className="rotulo">BOSQUEJO</p><h1>Un poco más de espacio</h1>
       <p>Abre el simulador en una computadora o amplía la ventana a 1024 píxeles para ver la pizarra completa.</p>
     </section>
     <div className="simulador">
       <BarraLateral tema={tema} alternarTema={alternarTema} actual={idActual} alCambiar={cambiarModulo} />
       <header className="cabecera">
-        <div><h1>SEDA<span>Algo</span></h1><p>Laboratorio de estructuras de datos</p></div>
+        <div><h1>Bosquejo</h1><p>Laboratorio de estructuras de datos</p></div>
         <span className="chip cabecera__estado" role="status"><i /> {estadoCarga || (esMST ? 'Simulador de grafos (MST)' : 'Simulador de árboles')}</span>
       </header>
       <div className="espacio">

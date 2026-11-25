@@ -267,12 +267,14 @@ export function ControlesOperarArbolB({
   reproduciendo,
   estadoPasado,
   puedeLimpiar,
+  puedeCompartir,
   alCambiarOrden,
   alCambiarEntrada,
   alInsertar,
   alBuscar,
   alEjemplo,
   alLimpiar,
+  alCompartir,
 }: {
   orden: OrdenArbolB;
   entrada: string;
@@ -280,12 +282,14 @@ export function ControlesOperarArbolB({
   reproduciendo: boolean;
   estadoPasado: boolean;
   puedeLimpiar: boolean;
+  puedeCompartir?: boolean;
   alCambiarOrden: (orden: OrdenArbolB) => void;
   alCambiarEntrada: (valor: string) => void;
   alInsertar: () => void;
   alBuscar: () => void;
   alEjemplo: () => void;
   alLimpiar: () => void;
+  alCompartir?: () => void;
 }) {
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -311,6 +315,11 @@ export function ControlesOperarArbolB({
       {error ? <span id="error-valor" className="error" role="alert">{error}</span> : <>
         <button type="button" onClick={alEjemplo} title="Carga un Árbol B de ejemplo para el orden seleccionado">Ejemplo</button>
         <button type="button" onClick={alLimpiar} disabled={!puedeLimpiar}>Limpiar</button>
+        {alCompartir && (
+          <button type="button" onClick={alCompartir} disabled={!puedeCompartir} title="Copia un enlace con el módulo y los valores actuales">
+            Compartir
+          </button>
+        )}
       </>}
     </div>
   </section>;

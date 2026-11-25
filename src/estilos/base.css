@@ -223,3 +223,18 @@ button.principal:not(:disabled):hover { background: var(--acento-hover); border-
 .tabla-variables code { font: 12px/1.35 ui-monospace, Consolas, monospace; color: var(--acento-texto); }
 .indicadores .indicador-eficiencia[data-eficiencia="optimo"] { background: var(--fondo-exito); color: var(--exito); }
 .indicadores .indicador-eficiencia[data-eficiencia="degenerado"] { background: var(--fondo-peligro); color: var(--peligro); font-weight: 650; }
+.cabecera__acciones { display: flex; align-items: center; gap: 8px; }
+.boton-clase { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 9px; color: var(--secundario); background: var(--elevada); border: 1px solid var(--borde); }
+.boton-clase:hover { color: var(--texto); }
+.boton-clase[aria-pressed="true"] { color: var(--acento-texto); background: var(--visitado); border-color: var(--acento); }
+.boton-clase svg { width: 16px; height: 16px; }
+.aplicacion.modo-clase .simulador { grid-template-columns: 0 minmax(0, 1fr); }
+.aplicacion.modo-clase .barra-lateral, .aplicacion.modo-clase .sombra-lateral, .aplicacion.modo-clase .panel-explicacion { display: none; }
+.aplicacion.modo-clase .columna { grid-template-rows: minmax(0, 1fr); }
+.aplicacion.modo-clase .espacio { grid-template-columns: minmax(0, 1fr) clamp(340px, 34vw, 480px); }
+.aplicacion.modo-clase .nodo-svg text { font-size: 18px; }
+.aplicacion.modo-clase .nodo-b text { font-size: 17px; }
+.aplicacion.modo-clase .peso-arista text { font-size: 13px; }
+.aplicacion.modo-clase .linea-codigo { font-size: 15px; line-height: 1.55; }
+.aplicacion.modo-clase .pizarra h2, .aplicacion.modo-clase .panel h2 { font-size: 19px; }
+.notificacion-breve { position: fixed; right: 20px; bottom: 124px; z-index: 20; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--acento); background: var(--cristal); backdrop-filter: blur(12px); color: var(--acento-texto); font-size: 12px; font-weight: 600; box-shadow: var(--sombra-panel); pointer-events: none; }

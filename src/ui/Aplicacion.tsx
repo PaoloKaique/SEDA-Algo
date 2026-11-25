@@ -6,7 +6,7 @@ import { cargarEjemplo, codigoOrdenados, grafosEjemploMST, simularOrdenados } fr
 import { prepararPasos, type PasoConLayout } from '../motores/layout';
 import type { moduloMST as ModuloMSTTipo } from '../motores/mst';
 import { codigoRecorridos, nombresRecorridos, recorrer, type Recorrido } from '../motores/recorridos';
-import type { AlgoritmoMST, ArbolVisual, Grafo, OrdenArbolB } from '../motores/tipos';
+import type { AlgoritmoMST, Arbol, ArbolB, ArbolVisual, Grafo, OrdenArbolB } from '../motores/tipos';
 import { VELOCIDADES, type Velocidad } from '../reproductor/reproductor';
 import { useReproductor } from '../reproductor/useReproductor';
 import {
@@ -144,6 +144,70 @@ function crearEstadoInicialMST(): Record<AlgoritmoMST, EstadoVistaMST> {
   return { prim: inicial, kruskal: inicial };
 }
 
+function extraerSecuenciaBinario(arbol: Arbol): number[] {
+  if (!arbol) return [];
+  const valores: number[] = [];
+  const cola: NonNullable<Arbol>[] = [arbol];
+  for (let i = 0; i < cola.length; i += 1) {
+    const actual = cola[i];
+    valores.push(actual.valor);
+    if (actual.izq) cola.push(actual.izq);
+    if (actual.der) cola.push(actual.der);
+  }
+  return valores;
+}
+
+function extraerSecuenciaArbolB(arbol: ArbolB): number[] {
+  if (!arbol) return [];
+  const valores: number[] = [];
+  const cola: NonNullable<ArbolB>[] = [arbol];
+  for (let i = 0; i < cola.length; i += 1) {
+    const actual = cola[i];
+    valores.push(...actual.claves);
+    for (const hijo of actual.hijos) cola.push(hijo);
+  }
+  return valores;
+}
+
+function parsearSecuenciaURL(param: string | null): number[] {
+  if (!param) return [];
+  const valores: number[] = [];
+  for (const parte of param.split(',')) {
+    const texto = parte.trim();
+    if (!/^[+-]?\d+$/.test(texto)) continue;
+    const numero = Number(texto);
+    if (Number.isInteger(numero) && numero >= -999 && numero <= 999) {
+      valores.push(numero);
+    }
+  }
+  return valores;
+}
+
+async function copiarAlPortapapeles(texto: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(texto);
+      return true;
+    }
+  } catch {
+    // Se usa respaldo con textarea si Clipboard API falla o no está disponible.
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = texto;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export function Aplicacion() {
   const { tema, alternarTema } = useTema();
   const [idActual, fijarIdActual] = useState<IdModulo>('abb');
@@ -160,6 +224,9 @@ export function Aplicacion() {
   const [entrada, fijarEntrada] = useState('');
   const [error, fijarError] = useState('');
   const [errorArista, fijarErrorArista] = useState('');
+  const [modoClase, fijarModoClase] = useState(false);
+  const [avisoCompartir, fijarAvisoCompartir] = useState('');
+  const temporizadorAviso = useRef<number | null>(null);
   const [contenido, fijarContenido] = useState<{ codigo: readonly string[]; titulo: string; recorrido?: Recorrido }>({
     codigo: codigoVacio, titulo: '',
   });
@@ -174,11 +241,67 @@ export function Aplicacion() {
     : (estadoMST ? estadoMST.grafo : esArbolB ? estadoB.arbol : estado.arbol);
   const { anterior, siguiente, alternar } = reproductor;
 
+  useEffect(() => () => {
+    if (temporizadorAviso.current !== null) window.clearTimeout(temporizadorAviso.current);
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const modParam = params.get('mod');
+    const valores = parsearSecuenciaURL(params.get('seq'));
+    const ordenParam = params.get('orden');
+    if (!modParam && valores.length === 0) return;
+
+    let cancelado = false;
+    async function cargarDesdeURL() {
+      if (modParam === 'avl') {
+        const modAVL = (await import('../motores/avl')).moduloAVL;
+        if (cancelado) return;
+        let acc = crearABB();
+        for (const v of valores) acc = modAVL.insertar(acc, v).estado;
+        fijarModulo(modAVL);
+        fijarIdActual('avl');
+        if (valores.length > 0) fijarEstados(prev => ({ ...prev, avl: acc }));
+        return;
+      }
+      if (modParam === 'arbolB') {
+        const modB = (await import('../motores/arbolB')).moduloArbolB;
+        if (cancelado) return;
+        const orden: OrdenArbolB = ordenParam === '4' ? 4 : ordenParam === '5' ? 5 : 3;
+        let acc = modB.crear(orden);
+        for (const v of valores) acc = modB.insertar(acc, v).estado;
+        fijarModuloB(modB);
+        fijarIdActual('arbolB');
+        fijarEstadoB(acc);
+        return;
+      }
+      if (modParam === 'prim' || modParam === 'kruskal') {
+        const modMST = (await import('../motores/mst')).moduloMST;
+        if (cancelado) return;
+        fijarModuloMST(modMST);
+        fijarIdActual(modParam);
+        return;
+      }
+      if ((modParam === 'abb' || !modParam) && valores.length > 0) {
+        let acc = crearABB();
+        for (const v of valores) acc = insertarABB(acc, v).estado;
+        fijarEstados(prev => ({ ...prev, abb: acc }));
+      }
+    }
+    void cargarDesdeURL();
+    return () => { cancelado = true; };
+  }, []);
+
   useEffect(() => {
     function atajo(evento: KeyboardEvent) {
       if (evento.altKey || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.defaultPrevented) return;
       const destino = evento.target instanceof HTMLElement ? evento.target : null;
       if (destino?.closest('input, select, textarea, [contenteditable], [tabindex="0"]')) return;
+      if ((evento.key === 'f' || evento.key === 'F') && !evento.repeat) {
+        evento.preventDefault();
+        fijarModoClase(prev => !prev);
+        return;
+      }
       const accion = evento.key === 'ArrowLeft' ? anterior
         : evento.key === 'ArrowRight' ? siguiente
         : evento.code === 'Space' && !evento.repeat && !destino?.closest('button') ? alternar : null;
@@ -419,12 +542,34 @@ export function Aplicacion() {
     reiniciarPanel();
   }
 
+  async function compartirSecuencia() {
+    const valores = esArbolB
+      ? extraerSecuenciaArbolB(estadoB.arbol)
+      : extraerSecuenciaBinario(estado.arbol);
+    const url = new URL(window.location.href);
+    url.searchParams.set('mod', idActual);
+    if (valores.length > 0) url.searchParams.set('seq', valores.join(','));
+    else url.searchParams.delete('seq');
+    if (esArbolB) url.searchParams.set('orden', String(estadoB.orden));
+    else url.searchParams.delete('orden');
+
+    const enlace = url.toString();
+    window.history.replaceState(null, '', enlace);
+    const copiado = await copiarAlPortapapeles(enlace);
+    if (temporizadorAviso.current !== null) window.clearTimeout(temporizadorAviso.current);
+    fijarAvisoCompartir(copiado ? 'Enlace copiado al portapapeles' : 'Enlace actualizado en la barra de direcciones');
+    temporizadorAviso.current = window.setTimeout(() => {
+      fijarAvisoCompartir('');
+      temporizadorAviso.current = null;
+    }, 2400);
+  }
+
   const cantidadPasos = reproductor.pasos.length;
   const comparaciones = esMST ? undefined : contarComparaciones(reproductor.pasos, reproductor.indice);
   const estadoPasado = esMST
     ? (!!paso && reproductor.indice < cantidadPasos - 1)
     : (!!paso && paso.arbol !== (esArbolB ? estadoB.arbol : estado.arbol));
-  return <main className="aplicacion">
+  return <main className={modoClase ? 'aplicacion modo-clase' : 'aplicacion'}>
     <section className="pantalla-pequena">
       <div className="isotipo" aria-hidden="true">B</div>
       <p className="rotulo">BOSQUEJO</p><h1>Un poco más de espacio</h1>
@@ -434,7 +579,21 @@ export function Aplicacion() {
       <BarraLateral tema={tema} alternarTema={alternarTema} actual={idActual} alCambiar={cambiarModulo} />
       <header className="cabecera">
         <div><h1>Bosquejo</h1><p>Laboratorio de estructuras de datos</p></div>
-        <span className="chip cabecera__estado" role="status"><i /> {estadoCarga || (esMST ? 'Simulador de grafos (MST)' : 'Simulador de árboles')}</span>
+        <div className="cabecera__acciones">
+          <span className="chip cabecera__estado" role="status"><i /> {estadoCarga || (esMST ? 'Simulador de grafos (MST)' : 'Simulador de árboles')}</span>
+          <button
+            type="button"
+            className="boton-clase"
+            onClick={() => fijarModoClase(prev => !prev)}
+            aria-pressed={modoClase}
+            aria-label={modoClase ? 'Salir de modo clase (F)' : 'Modo clase / proyector (F)'}
+            title={modoClase ? 'Salir de modo clase (F)' : 'Modo clase / proyector (F)'}
+          >
+            <Icono>
+              <path d="M2 4h20M4 4v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4M12 17v4m-4 0h8" />
+            </Icono>
+          </button>
+        </div>
       </header>
       <div className="espacio">
         <Pizarra
@@ -495,12 +654,14 @@ export function Aplicacion() {
             reproduciendo={reproductor.reproduciendo}
             estadoPasado={estadoPasado}
             puedeLimpiar={!!estadoB.arbol || cantidadPasos > 0}
+            puedeCompartir={!!estadoB.arbol}
             alCambiarOrden={cambiarOrdenB}
             alCambiarEntrada={valor => { fijarEntrada(valor); fijarError(''); }}
             alInsertar={() => operarB('insertar')}
             alBuscar={() => operarB('buscar')}
             alEjemplo={() => restablecerB('ejemplo')}
             alLimpiar={() => restablecerB('limpiar')}
+            alCompartir={compartirSecuencia}
           />
           <PanelPropiedadesArbolB orden={estadoB.orden} />
         </> : <>
@@ -520,6 +681,8 @@ export function Aplicacion() {
               {error ? <span id="error-valor" className="error" role="alert">{error}</span> : <>
                 <button onClick={demostrar} title="Inicia un árbol nuevo con siete valores ascendentes">{modulo.tituloDemo}</button>
                 <button onClick={() => restablecer('limpiar')} disabled={!estado.arbol && !cantidadPasos}>Limpiar</button>
+                <button type="button" onClick={compartirSecuencia} disabled={!estado.arbol}
+                  title="Copia un enlace con el módulo y los valores actuales">Compartir</button>
               </>}
             </div>
           </section>
@@ -552,6 +715,11 @@ export function Aplicacion() {
           </div>
         </section>
       </footer>
+      {avisoCompartir && (
+        <div className="notificacion-breve" role="status" aria-live="polite">
+          {avisoCompartir}
+        </div>
+      )}
     </div>
   </main>;
 }

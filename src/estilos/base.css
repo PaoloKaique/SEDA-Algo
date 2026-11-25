@@ -224,10 +224,8 @@ button.principal:not(:disabled):hover { background: var(--acento-hover); border-
 .indicadores .indicador-eficiencia[data-eficiencia="optimo"] { background: var(--fondo-exito); color: var(--exito); }
 .indicadores .indicador-eficiencia[data-eficiencia="degenerado"] { background: var(--fondo-peligro); color: var(--peligro); font-weight: 650; }
 .cabecera__acciones { display: flex; align-items: center; gap: 8px; }
-.boton-clase { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border-radius: 9px; color: var(--secundario); background: var(--elevada); border: 1px solid var(--borde); }
-.boton-clase:hover { color: var(--texto); }
-.boton-clase[aria-pressed="true"] { color: var(--acento-texto); background: var(--visitado); border-color: var(--acento); }
-.boton-clase svg { width: 16px; height: 16px; }
+.boton-modo { display: inline-flex; align-items: center; gap: 6px; min-height: 35px; font-size: 12px; }
+.boton-modo svg { width: 15px; height: 15px; flex-shrink: 0; }
 .panel-explicacion { transition: opacity .24s ease, transform .34s cubic-bezier(.22, 1, .36, 1), border-color .24s ease; }
 .pizarra h2, .panel h2, .linea-codigo, .nodo-svg text, .nodo-b text, .peso-arista text { transition: font-size .3s ease, line-height .3s ease; }
 .aplicacion.modo-clase .simulador { grid-template-columns: 0px minmax(0, 1fr); }
@@ -242,3 +240,26 @@ button.principal:not(:disabled):hover { background: var(--acento-hover); border-
 .aplicacion.modo-clase .linea-codigo { font-size: 15px; line-height: 1.55; }
 .aplicacion.modo-clase .pizarra h2, .aplicacion.modo-clase .panel h2 { font-size: 19px; }
 .notificacion-breve { position: fixed; right: 20px; bottom: 124px; z-index: 20; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--acento); background: var(--cristal); backdrop-filter: blur(12px); color: var(--acento-texto); font-size: 12px; font-weight: 600; box-shadow: var(--sombra-panel); pointer-events: none; }
+
+/* Modo Predecir: nodos candidatos y banner compacto. */
+.nodo-svg[data-candidato="true"] { pointer-events: auto; cursor: pointer; }
+.nodo-svg[data-candidato="true"] circle { stroke: var(--acento); stroke-width: 2.4; stroke-dasharray: 4 3; }
+.nodo-svg[data-candidato="true"]:hover circle { fill: var(--visitado); stroke-width: 3; stroke-dasharray: none; }
+
+.banner-predecir { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: min(560px, calc(100% - 24px)); padding: 9px 12px; border: 1px solid var(--acento); border-radius: 12px; background: var(--cristal); backdrop-filter: blur(10px); box-shadow: var(--sombra-panel); display: flex; flex-direction: column; gap: 7px; cursor: default; }
+.banner-predecir[data-resultado="correcto"] { border-color: var(--exito); background: var(--fondo-exito); }
+.banner-predecir[data-resultado="incorrecto"] { border-color: var(--peligro); background: var(--fondo-peligro); }
+.banner-predecir__cabecera { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.banner-predecir__etiqueta { font-size: 10px; font-weight: 750; letter-spacing: .11em; color: var(--acento-texto); white-space: nowrap; }
+.banner-predecir[data-resultado="correcto"] .banner-predecir__etiqueta { color: var(--exito); }
+.banner-predecir[data-resultado="incorrecto"] .banner-predecir__etiqueta { color: var(--peligro); }
+.banner-predecir__pregunta { font-size: 12.5px; font-weight: 600; color: var(--texto); }
+.banner-predecir__opciones { display: flex; flex-wrap: wrap; gap: 6px; }
+.banner-predecir__opciones button { min-height: 28px; padding: 0 10px; font-size: 12px; font-weight: 650; border-radius: 8px; }
+.banner-predecir__opciones button:disabled { opacity: .68; }
+.banner-predecir__opciones button[data-estado-opcion="correcto"] { opacity: 1; background: var(--fondo-exito); border-color: var(--exito); color: var(--exito); }
+.banner-predecir__opciones button[data-estado-opcion="incorrecto"] { opacity: 1; background: var(--fondo-peligro); border-color: var(--peligro); color: var(--peligro); }
+.banner-predecir__pie { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 2px; }
+.banner-predecir__feedback { font-size: 12px; line-height: 1.35; color: var(--texto); }
+.banner-predecir__continuar { flex-shrink: 0; min-height: 27px; padding: 0 10px; font-size: 11.5px; border-radius: 8px; color: var(--en-acento); background: var(--acento); border-color: var(--acento); }
+.banner-predecir__continuar:not(:disabled):hover { background: var(--acento-hover); border-color: var(--acento-hover); }

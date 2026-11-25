@@ -3,7 +3,8 @@ import type { EjemploGrafoMST } from '../motores/ejemplos';
 import { buscarDefinicionGlosario, PATRON_GLOSARIO } from '../motores/glosario';
 import {
   esGrafo, esNodoB, type AlgoritmoMST, type Arbol, type ArbolB, type ArbolVisual,
-  type Nodo, type NodoB, type OrdenArbolB, type Paso, type VerticeGrafo,
+  type EvaluacionPrediccion, type Nodo, type NodoB, type OrdenArbolB, type Paso,
+  type PuntoDecision, type RespuestaPrediccion, type TipoRotacionAVL, type VerticeGrafo,
 } from '../motores/tipos';
 
 const tokensPython = /\b(def|while|if|else|elif|return|for|in|is|not|and|or|continue|break|lambda|None|True|False)\b|([A-Za-z_]\w*)(?=\()|(\b\d+\b)/g;
@@ -540,4 +541,111 @@ export function PanelEditarAristaMST({
         : <span className="ayuda-mst">Peso entero entre 1 y 99</span>}
     </div>
   </section>;
+}
+
+const OPCIONES_ROTACION: readonly { readonly id: TipoRotacionAVL; readonly titulo: string }[] = [
+  { id: 'LL', titulo: 'Rotación simple derecha (LL)' },
+  { id: 'RR', titulo: 'Rotación simple izquierda (RR)' },
+  { id: 'LR', titulo: 'Rotación doble izquierda-derecha (LR)' },
+  { id: 'RL', titulo: 'Rotación doble derecha-izquierda (RL)' },
+];
+
+function estadoOpcionPrediccion(
+  evaluacion: EvaluacionPrediccion | null,
+  esCorrecta: boolean,
+  fueElegida: boolean,
+): 'correcto' | 'incorrecto' | undefined {
+  if (!evaluacion) return undefined;
+  if (esCorrecta) return 'correcto';
+  if (fueElegida) return 'incorrecto';
+  return undefined;
+}
+
+export function BannerPrediccion({
+  decision,
+  respuesta,
+  evaluacion,
+  alResponder,
+  alContinuar,
+}: {
+  decision: PuntoDecision;
+  respuesta: RespuestaPrediccion | null;
+  evaluacion: EvaluacionPrediccion | null;
+  alResponder: (respuesta: RespuestaPrediccion) => void;
+  alContinuar: () => void;
+}) {
+  const resultado = evaluacion ? (evaluacion.correcta ? 'correcto' : 'incorrecto') : 'pendiente';
+  const etiquetaEstado = evaluacion ? (evaluacion.correcta ? '✓ Acierto' : '✕ Error') : 'MODO PREDECIR';
+
+  let pregunta: string;
+  if (decision.clase === 'rotacion') {
+    const feTexto = decision.fe > 0 ? `+${decision.fe}` : decision.fe < 0 ? `−${Math.abs(decision.fe)}` : '0';
+    pregunta = `¿Qué rotación necesita el nodo ${decision.valorNodo} (FE = ${feTexto})?`;
+  } else {
+    const tieneHijos = decision.hijoIzqId !== undefined || decision.hijoDerId !== undefined;
+    const sujeto = decision.valorBuscado !== null
+      ? `Comparando ${decision.valorBuscado} con ${decision.valorNodo}`
+      : `En el nodo ${decision.valorNodo}`;
+    pregunta = tieneHijos
+      ? `${sujeto}: haz clic en el siguiente nodo al que bajará o elige:`
+      : `${sujeto}: ¿por qué lado continúa?`;
+  }
+
+  return (
+    <div
+      className="banner-predecir"
+      role="region"
+      aria-label="Modo Predecir"
+      data-resultado={resultado}
+      onPointerDown={evento => evento.stopPropagation()}
+    >
+      <div className="banner-predecir__cabecera">
+        <span className="banner-predecir__etiqueta">{etiquetaEstado}</span>
+        <p className="banner-predecir__pregunta">{pregunta}</p>
+      </div>
+      <div className="banner-predecir__opciones">
+        {decision.clase === 'rotacion'
+          ? OPCIONES_ROTACION.map(opcion => {
+              const elegida = respuesta?.clase === 'rotacion' && respuesta.rotacion === opcion.id;
+              return (
+                <button
+                  key={opcion.id}
+                  type="button"
+                  title={opcion.titulo}
+                  disabled={evaluacion !== null}
+                  data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.id, elegida)}
+                  onClick={() => alResponder({ clase: 'rotacion', rotacion: opcion.id })}
+                >
+                  {opcion.id}
+                </button>
+              );
+            })
+          : ([
+              { direccion: 'izq' as const, etiqueta: `← Izquierda (${decision.hijoIzqValor ?? 'vacío'})` },
+              { direccion: 'der' as const, etiqueta: `Derecha (${decision.hijoDerValor ?? 'vacío'}) →` },
+            ]).map(opcion => {
+              const elegida = respuesta?.clase === 'descenso' && respuesta.direccion === opcion.direccion;
+              return (
+                <button
+                  key={opcion.direccion}
+                  type="button"
+                  disabled={evaluacion !== null}
+                  data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.direccion, elegida)}
+                  onClick={() => alResponder({ clase: 'descenso', direccion: opcion.direccion })}
+                >
+                  {opcion.etiqueta}
+                </button>
+              );
+            })}
+      </div>
+      {evaluacion && (
+        <div className="banner-predecir__pie">
+          <p className="banner-predecir__feedback" aria-live="polite">{evaluacion.explicacion}</p>
+          <button type="button" className="banner-predecir__continuar" onClick={alContinuar}>
+            Continuar →
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }

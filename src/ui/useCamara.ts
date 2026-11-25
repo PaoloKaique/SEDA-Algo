@@ -128,7 +128,7 @@ export function useCamara(limites: LimitesArbol | null, activo?: Punto, ancla?: 
       }
     }
     function rueda(evento: WheelEvent) {
-      if (!objetivo.current.limites || (evento.target instanceof Element && evento.target.closest('.camara, .recorrido-flotante'))) return;
+      if (!objetivo.current.limites || (evento.target instanceof Element && evento.target.closest('.camara, .recorrido-flotante, .banner-predecir'))) return;
       evento.preventDefault();
       const unidad = evento.deltaMode === 1 ? 16 : evento.deltaMode === 2 ? tamano.current.alto : 1;
       if (evento.ctrlKey) {
@@ -157,7 +157,7 @@ export function useCamara(limites: LimitesArbol | null, activo?: Punto, ancla?: 
 
   function iniciar(evento: Puntero<HTMLDivElement>) {
     if (!limites || evento.button !== 0 || punteros.current.size >= 2
-      || (evento.target instanceof Element && evento.target.closest('button, .recorrido-flotante'))) return;
+      || (evento.target instanceof Element && evento.target.closest('button, .recorrido-flotante, .banner-predecir, [data-candidato="true"]'))) return;
     evento.currentTarget.setPointerCapture(evento.pointerId);
     punteros.current.set(evento.pointerId, { x: evento.clientX, y: evento.clientY });
   }

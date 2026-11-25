@@ -82,6 +82,42 @@ export interface Visita {
   readonly anterior: Visita | null;
 }
 
+export type TipoRotacionAVL = 'LL' | 'RR' | 'LR' | 'RL';
+export type DireccionDescenso = 'izq' | 'der';
+
+export type PuntoDecision =
+  | {
+      readonly clase: 'descenso';
+      readonly nodoId: number;
+      readonly valorNodo: number;
+      readonly valorBuscado: number | null;
+      readonly correcto: DireccionDescenso;
+      readonly hijoIzqId?: number;
+      readonly hijoIzqValor?: number;
+      readonly hijoDerId?: number;
+      readonly hijoDerValor?: number;
+      readonly siguienteNodoId?: number;
+    }
+  | {
+      readonly clase: 'rotacion';
+      readonly nodoId: number;
+      readonly valorNodo: number;
+      readonly fe: number;
+      readonly feHijoPesado?: number;
+      readonly valorHijoPesado?: number;
+      readonly ladoPesado: DireccionDescenso;
+      readonly correcto: TipoRotacionAVL;
+    };
+
+export type RespuestaPrediccion =
+  | { readonly clase: 'descenso'; readonly direccion: DireccionDescenso }
+  | { readonly clase: 'rotacion'; readonly rotacion: TipoRotacionAVL };
+
+export interface EvaluacionPrediccion {
+  readonly correcta: boolean;
+  readonly explicacion: string;
+}
+
 export interface Resaltados {
   readonly activo?: number;
   readonly visitados?: Visita | null;
@@ -94,7 +130,7 @@ export interface Resaltados {
   readonly desbalanceado?: number;
   readonly pivote?: number;
   readonly transferido?: number;
-  readonly rotacion?: 'LL' | 'RR' | 'LR' | 'RL';
+  readonly rotacion?: TipoRotacionAVL;
   readonly claveActiva?: readonly [nodo: number, indice: number];
   readonly claveMediana?: readonly [nodo: number, indice: number];
   readonly clavePromovida?: number;
@@ -122,7 +158,149 @@ export interface Paso<TArbol extends ArbolVisual = Arbol> {
   readonly salida?: readonly number[];
   readonly auxiliarMST?: EstadoAuxiliarMST;
   readonly tipo: TipoPaso;
+  readonly puntoDecision?: 'descenso' | 'rotacion';
 }
 
 export type PasoB = Paso<ArbolB>;
 export type PasoMST = Paso<Grafo>;
+
+function buscarNodoBinario(arbol: Arbol, id: number): Nodo | null {
+  if (!arbol) return null;
+  if (arbol.id === id) return arbol;
+  return buscarNodoBinario(arbol.izq, id) ?? buscarNodoBinario(arbol.der, id);
+}
+
+function extraerValorBuscado(mensaje: string): number | null {
+  const coincidencia = /Comparamos\s+(-?\d+)\s+con\s+(-?\d+)/.exec(mensaje);
+  if (!coincidencia) return null;
+  const valor = Number(coincidencia[1]);
+  return Number.isSafeInteger(valor) ? valor : null;
+}
+
+function formatearFE(fe: number): string {
+  if (fe > 0) return `+${fe}`;
+  if (fe < 0) return `−${Math.abs(fe)}`;
+  return '0';
+}
+
+const DESCRIPCION_ROTACION: Readonly<Record<TipoRotacionAVL, string>> = {
+  LL: 'rotación simple LL (giro a la derecha)',
+  RR: 'rotación simple RR (giro a la izquierda)',
+  LR: 'rotación doble LR (izquierda y luego derecha)',
+  RL: 'rotación doble RL (derecha y luego izquierda)',
+};
+
+/** Detecta si el paso actual representa un punto de decisión pedagógico en ABB/AVL. */
+export function detectarPuntoDecision(pasos: readonly Paso<ArbolVisual>[], indice: number): PuntoDecision | null {
+  if (indice < 0 || indice + 1 >= pasos.length) return null;
+  const actual = pasos[indice];
+  const siguiente = pasos[indice + 1];
+  if (!actual.arbol || esGrafo(actual.arbol) || esNodoB(actual.arbol)) return null;
+
+  if (actual.tipo === 'comparar' && siguiente.tipo === 'descender') {
+    const nodo = actual.resaltados.activo !== undefined ? buscarNodoBinario(actual.arbol, actual.resaltados.activo) : null;
+    if (!nodo) return null;
+
+    const valorBuscado = extraerValorBuscado(actual.mensaje);
+    const arista = siguiente.resaltados.aristaActiva;
+    let correcto: DireccionDescenso | null = null;
+    let siguienteNodoId: number | undefined;
+
+    if (arista && arista[0] === nodo.id) {
+      if (nodo.izq?.id === arista[1]) {
+        correcto = 'izq';
+        siguienteNodoId = nodo.izq.id;
+      } else if (nodo.der?.id === arista[1]) {
+        correcto = 'der';
+        siguienteNodoId = nodo.der.id;
+      }
+    }
+
+    if (!correcto) {
+      if (/\bizquierda\b/i.test(siguiente.mensaje)) correcto = 'izq';
+      else if (/\bderecha\b/i.test(siguiente.mensaje)) correcto = 'der';
+      else if (valorBuscado !== null && valorBuscado !== nodo.valor) {
+        correcto = valorBuscado < nodo.valor ? 'izq' : 'der';
+      }
+    }
+
+    if (!correcto) return null;
+
+    return {
+      clase: 'descenso',
+      nodoId: nodo.id,
+      valorNodo: nodo.valor,
+      valorBuscado,
+      correcto,
+      hijoIzqId: nodo.izq?.id,
+      hijoIzqValor: nodo.izq?.valor,
+      hijoDerId: nodo.der?.id,
+      hijoDerValor: nodo.der?.valor,
+      siguienteNodoId,
+    };
+  }
+
+  if (actual.tipo === 'recalcular' && siguiente.tipo === 'desbalancear' && siguiente.resaltados.rotacion !== undefined) {
+    const nodoId = actual.resaltados.desbalanceado ?? siguiente.resaltados.desbalanceado ?? actual.resaltados.activo;
+    const nodo = nodoId !== undefined ? buscarNodoBinario(actual.arbol, nodoId) : null;
+    if (!nodo || Math.abs(nodo.factorEquilibrio) <= 1) return null;
+
+    const ladoPesado: DireccionDescenso = nodo.factorEquilibrio < 0 ? 'izq' : 'der';
+    const hijoPesado = nodo[ladoPesado];
+
+    return {
+      clase: 'rotacion',
+      nodoId: nodo.id,
+      valorNodo: nodo.valor,
+      fe: nodo.factorEquilibrio,
+      feHijoPesado: hijoPesado?.factorEquilibrio,
+      valorHijoPesado: hijoPesado?.valor,
+      ladoPesado,
+      correcto: siguiente.resaltados.rotacion,
+    };
+  }
+
+  return null;
+}
+
+/** Evalúa la predicción del estudiante comparándola con el paso siguiente ya calculado. */
+export function evaluarPrediccion(decision: PuntoDecision, respuesta: RespuestaPrediccion): EvaluacionPrediccion {
+  if (decision.clase === 'descenso') {
+    const correcta = respuesta.clase === 'descenso' && respuesta.direccion === decision.correcto;
+    const esIzq = decision.correcto === 'izq';
+    const direccion = esIzq ? 'la izquierda' : 'la derecha';
+    const destinoValor = esIzq ? decision.hijoIzqValor : decision.hijoDerValor;
+    const destino = destinoValor !== undefined ? ` hacia ${destinoValor}` : ' (rama vacía)';
+
+    if (decision.valorBuscado !== null) {
+      const comparacion = `${decision.valorBuscado} ${esIzq ? '<' : '>'} ${decision.valorNodo}`;
+      return {
+        correcta,
+        explicacion: correcta
+          ? `¡Correcto! Como ${comparacion}, bajamos por ${direccion}${destino}.`
+          : `No exactamente: como ${comparacion}, corresponde bajar por ${direccion}${destino}.`,
+      };
+    }
+
+    return {
+      correcta,
+      explicacion: correcta
+        ? `¡Correcto! Corresponde bajar por ${direccion}${destino}.`
+        : `No exactamente: corresponde bajar por ${direccion}${destino}.`,
+    };
+  }
+
+  const correcta = respuesta.clase === 'rotacion' && respuesta.rotacion === decision.correcto;
+  const ladoTexto = decision.ladoPesado === 'izq' ? 'izquierdo' : 'derecho';
+  const feNodo = formatearFE(decision.fe);
+  const detalleHijo = decision.feHijoPesado !== undefined
+    ? ` y el hijo ${ladoTexto}${decision.valorHijoPesado !== undefined ? ` (${decision.valorHijoPesado})` : ''} tiene FE = ${formatearFE(decision.feHijoPesado)}`
+    : ` en el lado ${ladoTexto}`;
+  const motivo = `FE = ${feNodo}${detalleHijo}`;
+  const rotacionTexto = DESCRIPCION_ROTACION[decision.correcto];
+  const explicacion = correcta
+    ? `¡Correcto! Con ${motivo}, se aplica ${rotacionTexto}.`
+    : `No exactamente: con ${motivo}, corresponde ${rotacionTexto}.`;
+
+  return { correcta, explicacion };
+}

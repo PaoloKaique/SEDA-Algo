@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { buscarABB, crearABB, eliminarABB, insertarABB, type EstadoABB, type ResultadoABB } from '../motores/abb';
 import type { EstadoArbolB, moduloArbolB as ModuloArbolBTipo } from '../motores/arbolB';
 import { codigoABB } from '../motores/codigo/abb';
@@ -6,12 +6,15 @@ import { cargarEjemplo, codigoOrdenados, grafosEjemploMST, simularOrdenados } fr
 import { prepararPasos, type PasoConLayout } from '../motores/layout';
 import type { moduloMST as ModuloMSTTipo } from '../motores/mst';
 import { codigoRecorridos, nombresRecorridos, recorrer, type Recorrido } from '../motores/recorridos';
-import type { AlgoritmoMST, Arbol, ArbolB, ArbolVisual, Grafo, OrdenArbolB } from '../motores/tipos';
+import {
+  detectarPuntoDecision, evaluarPrediccion, type AlgoritmoMST, type Arbol, type ArbolB,
+  type ArbolVisual, type EvaluacionPrediccion, type Grafo, type OrdenArbolB, type RespuestaPrediccion,
+} from '../motores/tipos';
 import { VELOCIDADES, type Velocidad } from '../reproductor/reproductor';
 import { useReproductor } from '../reproductor/useReproductor';
 import {
-  contarComparaciones, ControlesOperarArbolB, ControlesOperarMST, PanelCodigo, PanelEditarAristaMST,
-  PanelExplicacion, PanelPropiedadesArbolB, PilaLlamadas,
+  BannerPrediccion, contarComparaciones, ControlesOperarArbolB, ControlesOperarMST, PanelCodigo,
+  PanelEditarAristaMST, PanelExplicacion, PanelPropiedadesArbolB, PilaLlamadas,
 } from './Paneles';
 import { Pizarra, TarjetaAuxiliarMST } from './Pizarra';
 
@@ -218,7 +221,6 @@ export function Aplicacion() {
   const [estadoB, fijarEstadoB] = useState<EstadoArbolB>(() => Object.freeze({ arbol: null, orden: 3, siguienteId: 1 }));
   const [estadosMST, fijarEstadosMST] = useState<Record<AlgoritmoMST, EstadoVistaMST>>(crearEstadoInicialMST);
   const [contadorAleatorio, fijarContadorAleatorio] = useState(0);
-  const [estadoCarga, fijarEstadoCarga] = useState('');
   const solicitud = useRef(0);
   const estado = estados[modulo.id];
   const [entrada, fijarEntrada] = useState('');
@@ -230,16 +232,98 @@ export function Aplicacion() {
   const [contenido, fijarContenido] = useState<{ codigo: readonly string[]; titulo: string; recorrido?: Recorrido }>({
     codigo: codigoVacio, titulo: '',
   });
-  const reproductor = useReproductor<PasoConLayout<ArbolVisual>>();
-  const paso = reproductor.pasoActual;
   const esArbolB = idActual === 'arbolB';
   const esMST = idActual === 'prim' || idActual === 'kruskal';
+  const esBinario = !esArbolB && !esMST;
   const algoritmoMST: AlgoritmoMST | undefined = esMST ? idActual : undefined;
   const estadoMST = algoritmoMST ? estadosMST[algoritmoMST] : undefined;
+
+  const [modoPredecir, fijarModoPredecir] = useState(false);
+  const [prediccion, fijarPrediccion] = useState<{
+    pasos: readonly PasoConLayout<ArbolVisual>[];
+    indice: number;
+    respuesta: RespuestaPrediccion;
+    evaluacion: EvaluacionPrediccion;
+  } | null>(null);
+  const [resueltos, fijarResueltos] = useState<{
+    pasos: readonly PasoConLayout<ArbolVisual>[];
+    indices: ReadonlySet<number>;
+  }>(() => ({ pasos: [], indices: new Set() }));
+
+  const debePausar = useCallback((pasos: readonly PasoConLayout<ArbolVisual>[], indice: number) => {
+    if (!modoPredecir || !esBinario) return false;
+    if (resueltos.pasos === pasos && resueltos.indices.has(indice)) return false;
+    return detectarPuntoDecision(pasos, indice) !== null;
+  }, [modoPredecir, esBinario, resueltos]);
+
+  const reproductor = useReproductor<PasoConLayout<ArbolVisual>>({ debePausar });
+  const paso = reproductor.pasoActual;
   const arbolActual: ArbolVisual = paso
     ? paso.arbol
     : (estadoMST ? estadoMST.grafo : esArbolB ? estadoB.arbol : estado.arbol);
-  const { anterior, siguiente, alternar } = reproductor;
+  const { anterior, siguiente, alternar, avanzarYReanudar } = reproductor;
+
+  const decisionActual = modoPredecir && esBinario
+    ? detectarPuntoDecision(reproductor.pasos, reproductor.indice)
+    : null;
+  const yaResuelto = resueltos.pasos === reproductor.pasos && resueltos.indices.has(reproductor.indice);
+  const prediccionActiva = prediccion
+    && prediccion.pasos === reproductor.pasos
+    && prediccion.indice === reproductor.indice
+    ? prediccion
+    : null;
+  const mostrarBannerPredecir = Boolean(decisionActual && (!yaResuelto || prediccionActiva));
+
+  useEffect(() => {
+    fijarPrediccion(null);
+  }, [reproductor.pasos, reproductor.indice, modoPredecir, esBinario]);
+
+  const continuarDespuesDePrediccion = useCallback(() => {
+    fijarPrediccion(null);
+    avanzarYReanudar();
+  }, [avanzarYReanudar]);
+
+  const responderPrediccion = useCallback((respuesta: RespuestaPrediccion) => {
+    if (!decisionActual || prediccionActiva) return;
+    const evaluacion = evaluarPrediccion(decisionActual, respuesta);
+    const pasosActuales = reproductor.pasos;
+    const indiceActual = reproductor.indice;
+
+    fijarPrediccion({
+      pasos: pasosActuales,
+      indice: indiceActual,
+      respuesta,
+      evaluacion,
+    });
+    fijarResueltos(previo => {
+      const indices = previo.pasos === pasosActuales ? new Set(previo.indices) : new Set<number>();
+      indices.add(indiceActual);
+      return { pasos: pasosActuales, indices };
+    });
+  }, [decisionActual, prediccionActiva, reproductor.pasos, reproductor.indice]);
+
+  const decisionRef = useRef(decisionActual);
+  decisionRef.current = decisionActual;
+  const prediccionActivaRef = useRef(prediccionActiva);
+  prediccionActivaRef.current = prediccionActiva;
+  const responderRef = useRef(responderPrediccion);
+  responderRef.current = responderPrediccion;
+
+  const alElegirNodoPrediccion = useCallback((id: number) => {
+    const decision = decisionRef.current;
+    if (!decision || decision.clase !== 'descenso' || prediccionActivaRef.current) return;
+    const direccion = id === decision.hijoIzqId ? 'izq' : id === decision.hijoDerId ? 'der' : null;
+    if (direccion) responderRef.current({ clase: 'descenso', direccion });
+  }, []);
+
+  const alternarReproduccion = useCallback(() => {
+    if (mostrarBannerPredecir) return;
+    if (!reproductor.reproduciendo && reproductor.pasos.length > 1 && reproductor.indice === reproductor.pasos.length - 1) {
+      fijarResueltos({ pasos: [], indices: new Set() });
+      fijarPrediccion(null);
+    }
+    alternar();
+  }, [mostrarBannerPredecir, reproductor.reproduciendo, reproductor.pasos.length, reproductor.indice, alternar]);
 
   useEffect(() => () => {
     if (temporizadorAviso.current !== null) window.clearTimeout(temporizadorAviso.current);
@@ -303,8 +387,8 @@ export function Aplicacion() {
         return;
       }
       const accion = evento.key === 'ArrowLeft' ? anterior
-        : evento.key === 'ArrowRight' ? siguiente
-        : evento.code === 'Space' && !evento.repeat && !destino?.closest('button') ? alternar : null;
+        : evento.key === 'ArrowRight' && !mostrarBannerPredecir ? siguiente
+        : evento.code === 'Space' && !evento.repeat && !destino?.closest('button') && !mostrarBannerPredecir ? alternarReproduccion : null;
       if (accion) {
         evento.preventDefault();
         accion();
@@ -312,13 +396,15 @@ export function Aplicacion() {
     }
     window.addEventListener('keydown', atajo);
     return () => window.removeEventListener('keydown', atajo);
-  }, [anterior, siguiente, alternar]);
+  }, [anterior, siguiente, alternarReproduccion, mostrarBannerPredecir]);
 
   function actualizarEstado(nuevo: EstadoABB) {
     fijarEstados(previo => ({ ...previo, [modulo.id]: nuevo }));
   }
 
   function reiniciarPanel() {
+    fijarPrediccion(null);
+    fijarResueltos({ pasos: [], indices: new Set() });
     fijarError('');
     fijarErrorArista('');
     fijarContenido({ codigo: codigoVacio, titulo: '' });
@@ -328,11 +414,9 @@ export function Aplicacion() {
   async function cambiarModulo(id: IdModulo) {
     const turno = ++solicitud.current;
     if (id === idActual) {
-      fijarEstadoCarga('');
       return;
     }
     if (id === 'prim' || id === 'kruskal') {
-      fijarEstadoCarga(moduloMST ? '' : `Cargando ${id === 'prim' ? 'Prim' : 'Kruskal'}…`);
       try {
         const mod = moduloMST ?? (await import('../motores/mst')).moduloMST;
         if (turno !== solicitud.current) return;
@@ -340,16 +424,12 @@ export function Aplicacion() {
         fijarIdActual(id);
         fijarEntrada('');
         reiniciarPanel();
-        fijarEstadoCarga('');
       } catch {
-        if (turno === solicitud.current) {
-          fijarEstadoCarga(`No se pudo cargar ${id === 'prim' ? 'Prim' : 'Kruskal'}. Intenta abrirlo otra vez.`);
-        }
+        // Error al cargar el módulo MST.
       }
       return;
     }
     if (id === 'arbolB') {
-      fijarEstadoCarga(moduloB ? '' : 'Cargando Árbol B…');
       try {
         const mod = moduloB ?? (await import('../motores/arbolB')).moduloArbolB;
         if (turno !== solicitud.current) return;
@@ -357,14 +437,12 @@ export function Aplicacion() {
         fijarIdActual('arbolB');
         fijarEntrada('');
         reiniciarPanel();
-        fijarEstadoCarga('');
       } catch {
-        if (turno === solicitud.current) fijarEstadoCarga('No se pudo cargar el Árbol B. Intenta abrirlo otra vez.');
+        // Error al cargar el Árbol B.
       }
       return;
     }
 
-    fijarEstadoCarga(id === 'avl' ? 'Cargando AVL…' : '');
     try {
       const nuevo = id === 'abb' ? moduloABB : (await import('../motores/avl')).moduloAVL;
       if (turno !== solicitud.current) return;
@@ -372,9 +450,8 @@ export function Aplicacion() {
       fijarIdActual(id);
       fijarEntrada('');
       reiniciarPanel();
-      fijarEstadoCarga('');
     } catch {
-      if (turno === solicitud.current) fijarEstadoCarga('No se pudo cargar el AVL. Intenta abrirlo otra vez.');
+      // Error al cargar el AVL.
     }
   }
 
@@ -569,6 +646,23 @@ export function Aplicacion() {
   const estadoPasado = esMST
     ? (!!paso && reproductor.indice < cantidadPasos - 1)
     : (!!paso && paso.arbol !== (esArbolB ? estadoB.arbol : estado.arbol));
+  const overlayPizarra = esMST && paso?.auxiliarMST
+    ? <TarjetaAuxiliarMST auxiliar={paso.auxiliarMST} />
+    : (!esMST && paso && contenido.recorrido
+        ? <PilaLlamadas paso={paso} esCola={contenido.recorrido === 'niveles'} />
+        : undefined);
+  const overlay = mostrarBannerPredecir && decisionActual ? (
+    <>
+      {overlayPizarra}
+      <BannerPrediccion
+        decision={decisionActual}
+        respuesta={prediccionActiva?.respuesta ?? null}
+        evaluacion={prediccionActiva?.evaluacion ?? null}
+        alResponder={responderPrediccion}
+        alContinuar={continuarDespuesDePrediccion}
+      />
+    </>
+  ) : overlayPizarra;
   return <main className={modoClase ? 'aplicacion modo-clase' : 'aplicacion'}>
     <section className="pantalla-pequena">
       <div className="isotipo" aria-hidden="true">B</div>
@@ -578,12 +672,11 @@ export function Aplicacion() {
     <div className="simulador">
       <BarraLateral tema={tema} alternarTema={alternarTema} actual={idActual} alCambiar={cambiarModulo} />
       <header className="cabecera">
-        <div><h1>Bosquejo</h1><p>Laboratorio de estructuras de datos</p></div>
+        <div><h1>Bosquejo</h1></div>
         <div className="cabecera__acciones">
-          <span className="chip cabecera__estado" role="status"><i /> {estadoCarga || (esMST ? 'Simulador de grafos (MST)' : 'Simulador de árboles')}</span>
           <button
             type="button"
-            className="boton-clase"
+            className={`boton-modo ${modoClase ? 'principal' : ''}`}
             onClick={() => fijarModoClase(prev => !prev)}
             aria-pressed={modoClase}
             aria-label={modoClase ? 'Salir de modo clase (F)' : 'Modo clase / proyector (F)'}
@@ -592,6 +685,22 @@ export function Aplicacion() {
             <Icono>
               <path d="M2 4h20M4 4v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4M12 17v4m-4 0h8" />
             </Icono>
+            <span>Modo Clase</span>
+          </button>
+          <button
+            type="button"
+            className={`boton-modo ${modoPredecir && esBinario ? 'principal' : ''}`}
+            onClick={() => fijarModoPredecir(prev => !prev)}
+            aria-pressed={modoPredecir && esBinario}
+            disabled={!esBinario}
+            title={esBinario
+              ? 'Pausa automáticamente en puntos de decisión para predecir el siguiente paso'
+              : 'Disponible en los módulos ABB y AVL'}
+          >
+            <Icono>
+              <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z" />
+            </Icono>
+            <span>Modo Predecir</span>
           </button>
         </div>
       </header>
@@ -605,11 +714,11 @@ export function Aplicacion() {
           costoMST={esMST ? paso?.auxiliarMST?.costoTotal : undefined}
           comparaciones={comparaciones}
           arbol={arbolActual} resaltados={paso?.resaltados} velocidad={reproductor.velocidad}
+          candidatoIzq={mostrarBannerPredecir && !prediccionActiva && decisionActual?.clase === 'descenso' ? decisionActual.hijoIzqId : undefined}
+          candidatoDer={mostrarBannerPredecir && !prediccionActiva && decisionActual?.clase === 'descenso' ? decisionActual.hijoDerId : undefined}
+          alElegirNodo={alElegirNodoPrediccion}
           alCargar={() => esMST ? seleccionarEjemploMST(grafosEjemploMST[0].id) : esArbolB ? restablecerB('ejemplo') : restablecer('ejemplo')}
-          overlay={esMST && paso?.auxiliarMST
-            ? <TarjetaAuxiliarMST auxiliar={paso.auxiliarMST} />
-            : (!esMST && paso && contenido.recorrido
-                ? <PilaLlamadas paso={paso} esCola={contenido.recorrido === 'niveles'} /> : undefined)} />
+          overlay={overlay} />
         <aside className="columna" aria-label="Código y explicación">
           <PanelCodigo codigo={contenido.codigo} titulo={contenido.titulo} linea={paso?.lineaCodigo} />
           <PanelExplicacion pasos={reproductor.pasos} indice={reproductor.indice} alSaltar={reproductor.ir}
@@ -701,11 +810,11 @@ export function Aplicacion() {
             <button className="icono-control" onClick={reproductor.anterior} disabled={reproductor.indice <= 0} aria-label="Paso anterior">
               <Icono><path d="m14 6-6 6 6 6" /></Icono>
             </button>
-            <button className={`icono-control ${reproductor.reproduciendo ? 'principal' : ''}`} onClick={reproductor.alternar}
-              disabled={cantidadPasos <= 1} aria-label={reproductor.reproduciendo ? 'Pausar' : 'Reproducir'}>
+            <button className={`icono-control ${reproductor.reproduciendo ? 'principal' : ''}`} onClick={alternarReproduccion}
+              disabled={cantidadPasos <= 1 || mostrarBannerPredecir} aria-label={reproductor.reproduciendo ? 'Pausar' : 'Reproducir'}>
               <Icono>{reproductor.reproduciendo ? <path d="M9 6v12m6-12v12" /> : <path d="m9 5 10 7-10 7z" />}</Icono>
             </button>
-            <button className="icono-control" onClick={reproductor.siguiente} disabled={reproductor.indice >= cantidadPasos - 1} aria-label="Paso siguiente">
+            <button className="icono-control" onClick={reproductor.siguiente} disabled={reproductor.indice >= cantidadPasos - 1 || mostrarBannerPredecir} aria-label="Paso siguiente">
               <Icono><path d="m10 6 6 6-6 6" /></Icono>
             </button>
             <select aria-label="Velocidad" value={reproductor.velocidad}

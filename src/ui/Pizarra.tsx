@@ -127,11 +127,22 @@ function estadoNodo(id: number, marcas: Resaltados, visitados: Set<number>, emit
   return visitados.has(id) ? 'visitado' : 'normal';
 }
 
-const NodoSVG = memo(function NodoSVG({ id, valor, estado, fe, guardar }: {
-  id: number; valor: number; estado: string; fe?: number; guardar: (id: number, elemento: SVGGElement | null) => void;
+const NodoSVG = memo(function NodoSVG({ id, valor, estado, fe, candidato, alElegir, guardar }: {
+  id: number; valor: number; estado: string; fe?: number;
+  candidato?: boolean; alElegir?: (id: number) => void;
+  guardar: (id: number, elemento: SVGGElement | null) => void;
 }) {
   const ref = useCallback((elemento: SVGGElement | null) => guardar(id, elemento), [guardar, id]);
-  return <g ref={ref} className="nodo-svg" data-nodo-id={id} data-estado={estado}>
+  const interactivo = Boolean(candidato && alElegir);
+  return <g
+    ref={ref}
+    className="nodo-svg"
+    data-nodo-id={id}
+    data-estado={estado}
+    data-candidato={interactivo ? 'true' : undefined}
+    onPointerDown={interactivo ? evento => evento.stopPropagation() : undefined}
+    onClick={interactivo ? () => alElegir?.(id) : undefined}
+  >
     <circle r={RADIO_NODO} />
     <text textAnchor="middle" dominantBaseline="central">{valor}</text>
     {fe !== undefined && <g className="pastilla-fe" transform="translate(19 -19)" data-fe={fe}
@@ -262,10 +273,12 @@ function inclinar(raiz: Nodo | undefined, posiciones: ReturnType<typeof calcular
 
 export const Pizarra = memo(function Pizarra({
   arbol, titulo, avl, orden, algoritmoMST, costoMST, comparaciones, resaltados = sinMarcas, velocidad, alCargar, overlay,
+  candidatoIzq, candidatoDer, alElegirNodo,
 }: {
   arbol: ArbolVisual; titulo: string; avl: boolean; orden?: OrdenArbolB;
   algoritmoMST?: AlgoritmoMST; costoMST?: number; comparaciones?: number;
   resaltados?: Resaltados; velocidad: number; alCargar: () => void; overlay?: ReactNode;
+  candidatoIzq?: number; candidatoDer?: number; alElegirNodo?: (id: number) => void;
 }) {
   const escena = useMemo(() => dibujar(arbol), [arbol]);
   const modoB = orden !== undefined || escena.esB;
@@ -642,9 +655,14 @@ export const Pizarra = memo(function Pizarra({
                     celdaActiva={resaltados.claveActiva?.[0] === id ? resaltados.claveActiva[1] : undefined}
                     celdaMediana={resaltados.claveMediana?.[0] === id ? resaltados.claveMediana[1] : undefined}
                     estado={estadoNodo(id, resaltados, visitados, emitidos)} />)
-                : escena.nodosBinarios.map(({ id, valor, factorEquilibrio }) => <NodoSVG key={id} id={id} valor={valor} guardar={guardarNodo}
-                    fe={avl ? factorEquilibrio : undefined}
-                    estado={estadoNodo(id, resaltados, visitados, emitidos)} />)}
+                : escena.nodosBinarios.map(({ id, valor, factorEquilibrio }) => {
+                    const esCandidato = Boolean(alElegirNodo && (id === candidatoIzq || id === candidatoDer));
+                    return <NodoSVG key={id} id={id} valor={valor} guardar={guardarNodo}
+                      fe={avl ? factorEquilibrio : undefined}
+                      candidato={esCandidato}
+                      alElegir={esCandidato ? alElegirNodo : undefined}
+                      estado={estadoNodo(id, resaltados, visitados, emitidos)} />;
+                  })}
             <path
               ref={rutaFija}
               className="ruta-visitada-svg"

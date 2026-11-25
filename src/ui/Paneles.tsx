@@ -1,6 +1,9 @@
-import { memo, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { EjemploGrafoMST } from '../motores/ejemplos';
-import type { AlgoritmoMST, ArbolVisual, OrdenArbolB, Paso, VerticeGrafo } from '../motores/tipos';
+import {
+  esGrafo, esNodoB, type AlgoritmoMST, type Arbol, type ArbolB, type ArbolVisual,
+  type Nodo, type NodoB, type OrdenArbolB, type Paso, type VerticeGrafo,
+} from '../motores/tipos';
 
 const tokensPython = /\b(def|while|if|else|elif|return|for|in|is|not|and|or|continue|break|lambda|None|True|False)\b|([A-Za-z_]\w*)(?=\()|(\b\d+\b)/g;
 
@@ -54,17 +57,139 @@ export function PanelCodigo({ codigo, titulo, linea }: {
 
 const TAMANO_BLOQUE = 100;
 
-export function PanelExplicacion({ pasos, indice, alSaltar, mensajeVacio }: {
-  pasos: readonly Paso<ArbolVisual>[]; indice: number; alSaltar: (indice: number) => void; mensajeVacio?: string;
+export function contarComparaciones(pasos: readonly Paso<ArbolVisual>[], indice: number): number {
+  if (indice < 0 || pasos.length === 0) return 0;
+  let total = 0;
+  const limite = Math.min(indice, pasos.length - 1);
+  for (let i = 0; i <= limite; i += 1) {
+    if (pasos[i].tipo === 'comparar') total += 1;
+  }
+  return total;
+}
+
+function buscarNodoBinario(arbol: Arbol, id: number): Nodo | null {
+  if (!arbol) return null;
+  if (arbol.id === id) return arbol;
+  return buscarNodoBinario(arbol.izq, id) ?? buscarNodoBinario(arbol.der, id);
+}
+
+function buscarNodoB(arbol: ArbolB, id: number): NodoB | null {
+  if (!arbol) return null;
+  if (arbol.id === id) return arbol;
+  for (const hijo of arbol.hijos) {
+    const encontrado = buscarNodoB(hijo, id);
+    if (encontrado) return encontrado;
+  }
+  return null;
+}
+
+function extraerVariables(
+  paso: Paso<ArbolVisual> | undefined,
+  pasos: readonly Paso<ArbolVisual>[],
+  indice: number,
+  orden?: OrdenArbolB,
+): readonly { readonly nombre: string; readonly valor: string }[] {
+  if (!paso) return [];
+  const filas: { nombre: string; valor: string }[] = [];
+  const { arbol, resaltados, auxiliarMST, tipo } = paso;
+
+  if (esGrafo(arbol) || auxiliarMST) {
+    if (auxiliarMST) {
+      filas.push({ nombre: 'algoritmo', valor: auxiliarMST.algoritmo === 'prim' ? 'Prim' : 'Kruskal' });
+      filas.push({ nombre: 'peso_acumulado', valor: String(auxiliarMST.costoTotal) });
+    }
+    if (esGrafo(arbol) && resaltados.aristaEnfoque) {
+      const arista = arbol.aristas.find(a => a.id === resaltados.aristaEnfoque);
+      if (arista) {
+        const u = arbol.vertices.find(v => v.id === arista.origen)?.etiqueta ?? String(arista.origen);
+        const v = arbol.vertices.find(v => v.id === arista.destino)?.etiqueta ?? String(arista.destino);
+        filas.push({ nombre: 'arista', valor: `${u} − ${v} (w=${arista.peso})` });
+      }
+    }
+    if (esGrafo(arbol) && resaltados.activo !== undefined) {
+      const vertice = arbol.vertices.find(v => v.id === resaltados.activo);
+      if (vertice) filas.push({ nombre: 'vertice', valor: vertice.etiqueta });
+    }
+    if (auxiliarMST?.algoritmo === 'prim') {
+      filas.push({ nombre: 'heap_tam', valor: String(auxiliarMST.colaPrioridad?.length ?? 0) });
+    } else if (auxiliarMST?.algoritmo === 'kruskal') {
+      filas.push({ nombre: 'conjuntos_dsu', valor: String(auxiliarMST.conjuntos?.length ?? 0) });
+    }
+    filas.push({ nombre: 'accion', valor: tipo });
+    return filas;
+  }
+
+  if (esNodoB(arbol)) {
+    if (orden !== undefined) filas.push({ nombre: 'orden_m', valor: String(orden) });
+    const idObjetivo = resaltados.desbalanceado
+      ?? resaltados.encontrado
+      ?? resaltados.pivote
+      ?? resaltados.activo
+      ?? resaltados.claveActiva?.[0]
+      ?? resaltados.claveMediana?.[0];
+    const nodoB = idObjetivo !== undefined ? buscarNodoB(arbol, idObjetivo) : null;
+    if (nodoB) {
+      filas.push({ nombre: 'nodo', valor: `[${nodoB.claves.join(', ')}]` });
+      filas.push({ nombre: 'claves_nodo', valor: String(nodoB.claves.length) });
+      filas.push({ nombre: 'altura_nodo', valor: String(nodoB.altura) });
+    }
+    if (resaltados.claveActiva) {
+      const idx = resaltados.claveActiva[1];
+      filas.push({ nombre: 'indice', valor: String(idx) });
+      if (nodoB && nodoB.claves[idx] !== undefined) {
+        filas.push({ nombre: 'clave', valor: String(nodoB.claves[idx]) });
+      }
+    }
+    if (resaltados.clavePromovida !== undefined) {
+      filas.push({ nombre: 'mediana_sube', valor: String(resaltados.clavePromovida) });
+    }
+    filas.push({ nombre: 'altura_arbol', valor: String(arbol.altura) });
+    filas.push({ nombre: 'comparaciones', valor: String(contarComparaciones(pasos, indice)) });
+    filas.push({ nombre: 'accion', valor: tipo });
+    return filas;
+  }
+
+  const idObjetivo = resaltados.encontrado
+    ?? resaltados.desbalanceado
+    ?? resaltados.pivote
+    ?? resaltados.activo
+    ?? resaltados.aEliminar
+    ?? resaltados.sucesor;
+  const nodo = idObjetivo !== undefined ? buscarNodoBinario(arbol, idObjetivo) : null;
+  if (nodo) {
+    filas.push({ nombre: 'nodo', valor: String(nodo.valor) });
+    filas.push({ nombre: 'altura', valor: String(nodo.altura) });
+    filas.push({ nombre: 'fe', valor: `${nodo.factorEquilibrio > 0 ? '+' : ''}${nodo.factorEquilibrio}` });
+  } else if (arbol) {
+    filas.push({ nombre: 'raiz', valor: String(arbol.valor) });
+    filas.push({ nombre: 'altura_arbol', valor: String(arbol.altura) });
+  } else {
+    filas.push({ nombre: 'nodo', valor: 'None' });
+  }
+  if (resaltados.rotacion) filas.push({ nombre: 'rotacion', valor: resaltados.rotacion });
+  filas.push({ nombre: 'comparaciones', valor: String(contarComparaciones(pasos, indice)) });
+  if (paso.pila.length > 0) filas.push({ nombre: 'pila_tam', valor: String(paso.pila.length) });
+  filas.push({ nombre: 'accion', valor: tipo });
+  return filas;
+}
+
+export function PanelExplicacion({ pasos, indice, alSaltar, mensajeVacio, orden }: {
+  pasos: readonly Paso<ArbolVisual>[]; indice: number; alSaltar: (indice: number) => void;
+  mensajeVacio?: string; orden?: OrdenArbolB;
 }) {
-  const [historial, mostrarHistorial] = useState(false);
+  const [vista, fijarVista] = useState<'explicacion' | 'historial' | 'variables'>('explicacion');
   const [paginaManual, fijarPagina] = useState<{ pasos: readonly Paso<ArbolVisual>[]; bloque: number } | null>(null);
   const paso = pasos[indice];
+  const historial = vista === 'historial';
   const bloqueActivo = Math.max(0, Math.floor(indice / TAMANO_BLOQUE));
   const totalBloques = Math.max(1, Math.ceil(pasos.length / TAMANO_BLOQUE));
   const bloque = paginaManual?.pasos === pasos ? paginaManual.bloque : bloqueActivo;
   const inicio = bloque * TAMANO_BLOQUE;
   const lista = useRef<HTMLOListElement>(null);
+  const variables = useMemo(
+    () => (vista === 'variables' ? extraerVariables(paso, pasos, indice, orden) : []),
+    [vista, paso, pasos, indice, orden],
+  );
 
   useLayoutEffect(() => {
     const el = lista.current;
@@ -76,12 +201,22 @@ export function PanelExplicacion({ pasos, indice, alSaltar, mensajeVacio }: {
     }
   }, [historial, indice, pasos, bloque]);
 
-  return <section className="panel panel-explicacion" aria-label="Explicación e historial">
+  return <section className="panel panel-explicacion" aria-label="Explicación, historial y variables">
     <div className="pestanas" role="group" aria-label="Vista del panel">
-      <button type="button" aria-pressed={!historial} onClick={() => mostrarHistorial(false)}>Explicación</button>
-      <button type="button" aria-pressed={historial} onClick={() => { fijarPagina(null); mostrarHistorial(true); }}>Historial</button>
+      <button type="button" aria-pressed={vista === 'explicacion'} onClick={() => fijarVista('explicacion')}>Explicación</button>
+      <button type="button" aria-pressed={vista === 'historial'} onClick={() => { fijarPagina(null); fijarVista('historial'); }}>Historial</button>
+      <button type="button" aria-pressed={vista === 'variables'} onClick={() => fijarVista('variables')}>Variables</button>
     </div>
-    {historial && pasos.length > 0 ? <>
+    {vista === 'variables' ? (
+      variables.length > 0 ? <div className="variables-envoltura">
+        <table className="tabla-variables" aria-label="Variables del paso actual">
+          <thead><tr><th scope="col">Variable</th><th scope="col">Valor</th></tr></thead>
+          <tbody>
+            {variables.map(({ nombre, valor }) => <tr key={nombre}><td><code>{nombre}</code></td><td>{valor}</td></tr>)}
+          </tbody>
+        </table>
+      </div> : <p className="panel-vacio">Ejecuta una operación para inspeccionar sus variables paso a paso.</p>
+    ) : historial && pasos.length > 0 ? <>
       {totalBloques > 1 && <div className="paginas-historial">
         <button onClick={() => fijarPagina({ pasos, bloque: bloque - 1 })} disabled={bloque === 0} aria-label="Página anterior del historial">‹</button>
         <span>{inicio + 1}–{Math.min(inicio + TAMANO_BLOQUE, pasos.length)} de {pasos.length}</span>

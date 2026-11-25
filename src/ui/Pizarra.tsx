@@ -242,10 +242,10 @@ function inclinar(raiz: Nodo | undefined, posiciones: ReturnType<typeof calcular
 }
 
 export const Pizarra = memo(function Pizarra({
-  arbol, titulo, avl, orden, algoritmoMST, costoMST, resaltados = sinMarcas, velocidad, alCargar, overlay,
+  arbol, titulo, avl, orden, algoritmoMST, costoMST, comparaciones, resaltados = sinMarcas, velocidad, alCargar, overlay,
 }: {
   arbol: ArbolVisual; titulo: string; avl: boolean; orden?: OrdenArbolB;
-  algoritmoMST?: AlgoritmoMST; costoMST?: number;
+  algoritmoMST?: AlgoritmoMST; costoMST?: number; comparaciones?: number;
   resaltados?: Resaltados; velocidad: number; alCargar: () => void; overlay?: ReactNode;
 }) {
   const escena = useMemo(() => dibujar(arbol), [arbol]);
@@ -395,6 +395,10 @@ export const Pizarra = memo(function Pizarra({
   const altura = arbol && !esGrafo(arbol) ? arbol.altura : 0;
   const total = escena.nodosIds.length;
   const ocupado = !!arbol && (!esGrafo(arbol) || total > 0);
+  const elementosEficiencia = modoB ? escena.totalClaves : total;
+  const refLog = elementosEficiencia > 0 ? Math.floor(Math.log2(elementosEficiencia)) + 1 : 0;
+  const degenerado = !modoGrafo && !avl && !modoB && elementosEficiencia >= 3
+    && altura > 2 * Math.floor(Math.log2(elementosEficiencia));
   return <section className="pizarra" aria-label={modoGrafo ? 'Pizarra del grafo' : 'Pizarra del árbol'}>
     <div className="pizarra__cabecera">
       <div><p className="rotulo">PIZARRA</p><h2>{titulo}</h2></div>
@@ -407,6 +411,11 @@ export const Pizarra = memo(function Pizarra({
           <span>{total} {total === 1 ? 'vértice' : 'vértices'}</span>
           <span>{escena.aristasGrafo.length} {escena.aristasGrafo.length === 1 ? 'arista' : 'aristas'}</span>
         </> : <>
+          {elementosEficiencia > 0 && <span className="indicador-eficiencia"
+            data-eficiencia={degenerado ? 'degenerado' : 'optimo'}
+            title={`Comparaciones realizadas vs. cota teórica ⌊log₂(${elementosEficiencia})⌋ + 1 = ${refLog}`}>
+            {comparaciones ?? 0} comp. · ref {refLog}{degenerado ? ' · O(n)' : ''}
+          </span>}
           <span>{total} {total === 1 ? 'nodo' : 'nodos'}</span>
           {modoB && <span>{escena.totalClaves} {escena.totalClaves === 1 ? 'clave' : 'claves'}</span>}
           <span>Altura {altura}</span>

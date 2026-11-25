@@ -10,7 +10,7 @@ import type { AlgoritmoMST, ArbolVisual, Grafo, OrdenArbolB } from '../motores/t
 import { VELOCIDADES, type Velocidad } from '../reproductor/reproductor';
 import { useReproductor } from '../reproductor/useReproductor';
 import {
-  ControlesOperarArbolB, ControlesOperarMST, PanelCodigo, PanelEditarAristaMST,
+  contarComparaciones, ControlesOperarArbolB, ControlesOperarMST, PanelCodigo, PanelEditarAristaMST,
   PanelExplicacion, PanelPropiedadesArbolB, PilaLlamadas,
 } from './Paneles';
 import { Pizarra, TarjetaAuxiliarMST } from './Pizarra';
@@ -420,6 +420,7 @@ export function Aplicacion() {
   }
 
   const cantidadPasos = reproductor.pasos.length;
+  const comparaciones = esMST ? undefined : contarComparaciones(reproductor.pasos, reproductor.indice);
   const estadoPasado = esMST
     ? (!!paso && reproductor.indice < cantidadPasos - 1)
     : (!!paso && paso.arbol !== (esArbolB ? estadoB.arbol : estado.arbol));
@@ -443,6 +444,7 @@ export function Aplicacion() {
           orden={esArbolB ? estadoB.orden : undefined}
           algoritmoMST={algoritmoMST}
           costoMST={esMST ? paso?.auxiliarMST?.costoTotal : undefined}
+          comparaciones={comparaciones}
           arbol={arbolActual} resaltados={paso?.resaltados} velocidad={reproductor.velocidad}
           alCargar={() => esMST ? seleccionarEjemploMST(grafosEjemploMST[0].id) : esArbolB ? restablecerB('ejemplo') : restablecer('ejemplo')}
           overlay={esMST && paso?.auxiliarMST
@@ -452,6 +454,7 @@ export function Aplicacion() {
         <aside className="columna" aria-label="Código y explicación">
           <PanelCodigo codigo={contenido.codigo} titulo={contenido.titulo} linea={paso?.lineaCodigo} />
           <PanelExplicacion pasos={reproductor.pasos} indice={reproductor.indice} alSaltar={reproductor.ir}
+            orden={esArbolB ? estadoB.orden : undefined}
             mensajeVacio={esMST
               ? `Selecciona un grafo o edita nodos y aristas, luego pulsa Ejecutar ${idActual === 'prim' ? 'Prim' : 'Kruskal'}.`
               : esArbolB

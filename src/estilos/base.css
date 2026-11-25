@@ -215,3 +215,11 @@ button.principal:not(:disabled):hover { background: var(--acento-hover); border-
 .select-ejemplo { max-width: 118px; }
 .fila-control.fila-arista input { width: 58px; }
 .ayuda-mst { color: var(--secundario); font-size: 11px; }
+.variables-envoltura { flex: 1; overflow: auto; padding: 8px 14px 12px; }
+.tabla-variables { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tabla-variables th { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--borde); color: var(--secundario); font-size: 10px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+.tabla-variables td { padding: 6px; border-bottom: 1px solid var(--borde); font-variant-numeric: tabular-nums; }
+.tabla-variables tr:last-child td { border-bottom: none; }
+.tabla-variables code { font: 12px/1.35 ui-monospace, Consolas, monospace; color: var(--acento-texto); }
+.indicadores .indicador-eficiencia[data-eficiencia="optimo"] { background: var(--fondo-exito); color: var(--exito); }
+.indicadores .indicador-eficiencia[data-eficiencia="degenerado"] { background: var(--fondo-peligro); color: var(--peligro); font-weight: 650; }

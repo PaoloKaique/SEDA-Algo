@@ -19,3 +19,5 @@
 3. **Pizarra SVG única:** Renderizar nodos multiclave (Árbol B) y grafos ponderados (Prim/Kruskal) usando el mismo SVG, reloj de animación, soporte de `prefers-reduced-motion` y sistema de cámara (`useCamara.ts`) existente. Prohibido instalar librerías externas de grafos.
 4. **Lazy loading de código Python:** Cargar los snippets de `src/motores/codigo/` dinámicamente al seleccionar el módulo, igual que AVL.
 5. **Regresión cero:** Tras cada cambio en `tipos.ts`, `layout.ts` o `Aplicacion.tsx`, ejecutar la suite de pruebas existente (`npm test` o el script en `package.json`) para confirmar que las 39 pruebas de V1.0 siguen pasando.
+
+- **Presupuesto de rendimiento en extras:** Ninguna funcionalidad pedagógica nueva puede forzar un recálculo de layout (`layout.ts`) ni re-renderizar nodos quietos del SVG por cuadro. Todo indicador nuevo debe resolverse con texto, pastillas CSS, overlays SVG estáticos o estado local en `Paneles.tsx`.

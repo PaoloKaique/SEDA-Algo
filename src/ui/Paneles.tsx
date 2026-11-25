@@ -1,5 +1,6 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { EjemploGrafoMST } from '../motores/ejemplos';
+import { buscarDefinicionGlosario, PATRON_GLOSARIO } from '../motores/glosario';
 import {
   esGrafo, esNodoB, type AlgoritmoMST, type Arbol, type ArbolB, type ArbolVisual,
   type Nodo, type NodoB, type OrdenArbolB, type Paso, type VerticeGrafo,
@@ -173,6 +174,86 @@ function extraerVariables(
   return filas;
 }
 
+function TerminoGlosario({ termino, definicion }: { termino: string; definicion: string }) {
+  const [coords, fijarCoords] = useState<{ x: number; y: number; abajo: boolean } | null>(null);
+
+  function mostrar(el: HTMLElement) {
+    const rect = el.getBoundingClientRect();
+    const abajo = rect.top < 96;
+    const x = Math.min(window.innerWidth - 150, Math.max(150, rect.left + rect.width / 2));
+    const y = abajo ? rect.bottom + 8 : rect.top - 8;
+    fijarCoords({ x, y, abajo });
+  }
+
+  return (
+    <span
+      className="termino-glosario"
+      tabIndex={0}
+      onMouseEnter={e => mostrar(e.currentTarget)}
+      onMouseLeave={() => fijarCoords(null)}
+      onFocus={e => mostrar(e.currentTarget)}
+      onBlur={() => fijarCoords(null)}
+      style={{
+        borderBottom: '1px dotted currentColor',
+        cursor: 'help',
+        color: '#7dd3fc',
+      }}
+    >
+      {termino}
+      {coords && (
+        <span
+          role="tooltip"
+          style={{
+            position: 'fixed',
+            left: coords.x,
+            top: coords.y,
+            transform: coords.abajo ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
+            zIndex: 1000,
+            width: 'max-content',
+            maxWidth: '280px',
+            padding: '8px 10px',
+            borderRadius: '8px',
+            backgroundColor: '#0f172a',
+            border: '1px solid rgba(125, 211, 252, 0.35)',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
+            color: '#e2e8f0',
+            fontSize: '0.78rem',
+            lineHeight: 1.4,
+            fontWeight: 400,
+            pointerEvents: 'none',
+            textAlign: 'left',
+            whiteSpace: 'normal',
+          }}
+        >
+          <strong style={{ display: 'block', color: '#7dd3fc', marginBottom: '2px', fontSize: '0.75rem' }}>
+            {termino}
+          </strong>
+          {definicion}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function resaltarGlosario(texto: string): ReactNode {
+  const partes: ReactNode[] = [];
+  let inicio = 0;
+  for (const coincidencia of texto.matchAll(PATRON_GLOSARIO)) {
+    const indice = coincidencia.index ?? 0;
+    if (indice > inicio) partes.push(texto.slice(inicio, indice));
+    const termino = coincidencia[0];
+    const definicion = buscarDefinicionGlosario(termino);
+    if (definicion) {
+      partes.push(<TerminoGlosario key={`${indice}-${termino}`} termino={termino} definicion={definicion} />);
+    } else {
+      partes.push(termino);
+    }
+    inicio = indice + termino.length;
+  }
+  if (inicio < texto.length) partes.push(texto.slice(inicio));
+  return partes.length > 0 ? partes : texto;
+}
+
 export function PanelExplicacion({ pasos, indice, alSaltar, mensajeVacio, orden }: {
   pasos: readonly Paso<ArbolVisual>[]; indice: number; alSaltar: (indice: number) => void;
   mensajeVacio?: string; orden?: OrdenArbolB;
@@ -236,7 +317,7 @@ export function PanelExplicacion({ pasos, indice, alSaltar, mensajeVacio, orden 
       {paso && !historial && <p className="rotulo">PASO {indice + 1} DE {pasos.length}</p>}
       <p aria-live="polite">{historial
         ? 'Todavía no hay pasos en el historial.'
-        : paso?.mensaje ?? mensajeVacio ?? 'Inserta, busca o elimina un valor. Aquí podrás leer lo que ocurre en cada paso.'}</p>
+        : resaltarGlosario(paso?.mensaje ?? mensajeVacio ?? 'Inserta, busca o elimina un valor. Aquí podrás leer lo que ocurre en cada paso.')}</p>
     </div>}
   </section>;
 }

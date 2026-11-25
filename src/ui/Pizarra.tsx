@@ -28,6 +28,25 @@ function ids(visitas: Visita | null | undefined): Set<number> {
   return resultado;
 }
 
+function rutaVisitados(visitas: Visita | null | undefined, destino?: number): number[] {
+  const orden: number[] = [];
+  for (let visita = visitas; visita; visita = visita.anterior) orden.push(visita.id);
+  orden.reverse();
+  if (destino !== undefined && orden.length > 0 && orden[orden.length - 1] !== destino && !orden.includes(destino)) {
+    orden.push(destino);
+  }
+  return orden;
+}
+
+function distanciaAlBorde(ux: number, uy: number, anchoB?: number): number {
+  if (anchoB === undefined) return RADIO_NODO;
+  const hw = anchoB / 2;
+  const hh = ALTO_NODO_B / 2;
+  const tx = ux !== 0 ? hw / Math.abs(ux) : Infinity;
+  const ty = uy !== 0 ? hh / Math.abs(uy) : Infinity;
+  return Math.min(tx, ty);
+}
+
 function dibujar(arbol: ArbolVisual) {
   const nodosBinarios: Nodo[] = [];
   const nodosB: NodoB[] = [];
@@ -282,6 +301,20 @@ export const Pizarra = memo(function Pizarra({
   const { animarNodos } = camara;
   const visitados = useMemo(() => ids(resaltados.visitados), [resaltados.visitados]);
   const emitidos = useMemo(() => ids(resaltados.emitidos), [resaltados.emitidos]);
+  const rutaClave = useMemo(() => {
+    if (escena.esGrafo || emitidos.size > 0) return '';
+    const destino = resaltados.aristaActiva?.[1] ?? resaltados.encontrado ?? resaltados.activo;
+    const ordenIds = rutaVisitados(resaltados.visitados, destino);
+    return ordenIds.length >= 2 ? ordenIds.join(',') : '';
+  }, [escena.esGrafo, emitidos.size, resaltados.visitados, resaltados.aristaActiva, resaltados.encontrado, resaltados.activo]);
+  const rutaIds = useMemo(() => (rutaClave ? rutaClave.split(',').map(Number) : []), [rutaClave]);
+  const anchosB = useMemo(() => {
+    const mapa = new Map<number, number>();
+    if (escena.esB) {
+      for (const nodo of escena.nodosB) mapa.set(nodo.id, anchoNodoB(nodo.claves.length));
+    }
+    return mapa;
+  }, [escena.esB, escena.nodosB]);
   const mapaAristas = useMemo(() =>
     new Map(escena.aristas.map(arista => [`${arista.padre}-${arista.hijo}`, arista])),
   [escena.aristas]);
@@ -289,7 +322,16 @@ export const Pizarra = memo(function Pizarra({
   const aristas = useRef<SVGPathElement>(null);
   const aristasEnMovimiento = useRef<SVGPathElement>(null);
   const trazoActivo = useRef<SVGPathElement>(null);
+  const rutaFija = useRef<SVGPathElement>(null);
+  const rutaNueva = useRef<SVGPathElement>(null);
   const aristaActiva = useRef(resaltados.aristaActiva);
+  const rutaIdsRef = useRef<readonly number[]>(rutaIds);
+  const fijaHastaRef = useRef(0);
+  const suprimirActivaRef = useRef(rutaIds.length >= 2);
+  const anchosBRef = useRef(anchosB);
+  const layoutRef = useRef(layout);
+  const progresoRutaRef = useRef(1);
+  const prevRutaIdsRef = useRef<readonly number[]>([]);
   const aristasPorPar = useRef(mapaAristas);
   const dibujadas = useRef(new Map<number, Punto>());
 
@@ -298,7 +340,7 @@ export const Pizarra = memo(function Pizarra({
     else nodos.current.delete(id);
   }, []);
   const dibujarActiva = useCallback((puntos: Map<number, Punto>) => {
-    const par = aristaActiva.current;
+    const par = suprimirActivaRef.current ? undefined : aristaActiva.current;
     const a = par && puntos.get(par[0]);
     const b = par && puntos.get(par[1]);
     const arista = par && aristasPorPar.current.get(`${par[0]}-${par[1]}`);
@@ -306,15 +348,156 @@ export const Pizarra = memo(function Pizarra({
     const elemento = trazoActivo.current;
     if (elemento && elemento.getAttribute('d') !== d) elemento.setAttribute('d', d);
   }, []);
+  const construirTramoRuta = useCallback((idsRuta: readonly number[], desdeIdx: number, hastaIdx: number, puntos: Map<number, Punto>) => {
+    let d = '';
+    for (let i = desdeIdx; i < hastaIdx; i += 1) {
+      const idA = idsRuta[i];
+      const idB = idsRuta[i + 1];
+      const pA = puntos.get(idA) ?? layoutRef.current.posiciones[idA];
+      const pB = puntos.get(idB) ?? layoutRef.current.posiciones[idB];
+      if (!pA || !pB || !Number.isFinite(pA.x) || !Number.isFinite(pA.y) || !Number.isFinite(pB.x) || !Number.isFinite(pB.y)) {
+        continue;
+      }
+      const dx = pB.x - pA.x;
+      const dy = pB.y - pA.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= 0) continue;
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const recorteA = distanciaAlBorde(ux, uy, anchosBRef.current.get(idA));
+      const recorteB = distanciaAlBorde(ux, uy, anchosBRef.current.get(idB));
+      if (recorteA + recorteB >= dist) continue;
+      const x1 = Math.round(10 * (pA.x + ux * recorteA)) / 10;
+      const y1 = Math.round(10 * (pA.y + uy * recorteA)) / 10;
+      const x2 = Math.round(10 * (pB.x - ux * recorteB)) / 10;
+      const y2 = Math.round(10 * (pB.y - uy * recorteB)) / 10;
+      d += `M${x1} ${y1}L${x2} ${y2}`;
+    }
+    return d;
+  }, []);
+  const dibujarRuta = useCallback((puntos: Map<number, Punto>) => {
+    const elFija = rutaFija.current;
+    const elNueva = rutaNueva.current;
+    if (!elFija || !elNueva) return;
+    const idsRuta = rutaIdsRef.current;
+    if (idsRuta.length < 2) {
+      if (elFija.hasAttribute('d')) elFija.removeAttribute('d');
+      if (elNueva.hasAttribute('d')) elNueva.removeAttribute('d');
+      elNueva.removeAttribute('stroke-dasharray');
+      elNueva.removeAttribute('stroke-dashoffset');
+      return;
+    }
+
+    const fijaHasta = Math.min(fijaHastaRef.current, idsRuta.length);
+    const finFija = fijaHasta >= 2 ? fijaHasta - 1 : 0;
+    const dFija = finFija > 0 ? construirTramoRuta(idsRuta, 0, finFija, puntos) : '';
+    if (dFija) {
+      if (elFija.getAttribute('d') !== dFija) elFija.setAttribute('d', dFija);
+    } else if (elFija.hasAttribute('d')) {
+      elFija.removeAttribute('d');
+    }
+
+    const dNueva = finFija < idsRuta.length - 1 ? construirTramoRuta(idsRuta, finFija, idsRuta.length - 1, puntos) : '';
+    if (dNueva) {
+      if (elNueva.getAttribute('d') !== dNueva) elNueva.setAttribute('d', dNueva);
+      if (progresoRutaRef.current < 1) {
+        const total = elNueva.getTotalLength();
+        elNueva.setAttribute('stroke-dasharray', String(total));
+        elNueva.setAttribute('stroke-dashoffset', String(Math.max(0, total * (1 - progresoRutaRef.current))));
+      } else {
+        elNueva.removeAttribute('stroke-dasharray');
+        elNueva.removeAttribute('stroke-dashoffset');
+      }
+    } else if (elNueva.hasAttribute('d')) {
+      elNueva.removeAttribute('d');
+      elNueva.removeAttribute('stroke-dasharray');
+      elNueva.removeAttribute('stroke-dashoffset');
+    }
+  }, [construirTramoRuta]);
 
   useLayoutEffect(() => {
     aristasPorPar.current = mapaAristas;
   }, [mapaAristas]);
 
   useLayoutEffect(() => {
+    anchosBRef.current = anchosB;
+    layoutRef.current = layout;
+    dibujarRuta(dibujadas.current);
+  }, [anchosB, layout, dibujarRuta]);
+
+  useLayoutEffect(() => {
     aristaActiva.current = resaltados.aristaActiva;
+    suprimirActivaRef.current = rutaIds.length >= 2;
     dibujarActiva(dibujadas.current);
-  }, [resaltados.aristaActiva, mapaAristas, dibujarActiva]);
+  }, [resaltados.aristaActiva, rutaIds, mapaAristas, dibujarActiva]);
+
+  useLayoutEffect(() => {
+    rutaIdsRef.current = rutaIds;
+    const previo = prevRutaIdsRef.current;
+    prevRutaIdsRef.current = rutaIds;
+
+    if (rutaIds.length < 2) {
+      fijaHastaRef.current = 0;
+      progresoRutaRef.current = 1;
+      dibujarRuta(dibujadas.current);
+      return;
+    }
+
+    const esPrefijoMenor = previo.length >= 2
+      && previo.length < rutaIds.length
+      && previo.every((id, i) => id === rutaIds[i]);
+    const esRetroceso = previo.length > rutaIds.length
+      && rutaIds.every((id, i) => id === previo[i]);
+
+    if (esRetroceso) {
+      fijaHastaRef.current = rutaIds.length;
+      progresoRutaRef.current = 1;
+      dibujarRuta(dibujadas.current);
+      return;
+    }
+
+    fijaHastaRef.current = esPrefijoMenor ? previo.length : 0;
+
+    if (reducir || escena.nodosIds.length > limiteLigero) {
+      progresoRutaRef.current = 1;
+      dibujarRuta(dibujadas.current);
+      return;
+    }
+
+    progresoRutaRef.current = 0;
+    dibujarRuta(dibujadas.current);
+    const elNueva = rutaNueva.current;
+    if (!elNueva || !elNueva.hasAttribute('d')) {
+      progresoRutaRef.current = 1;
+      return;
+    }
+
+    let raf = 0;
+    let comienzo: number | null = null;
+    const duracion = 320 / velocidad;
+
+    function animarTrazo(ahora: number) {
+      comienzo ??= ahora;
+      const avance = Math.min(1, (ahora - comienzo) / duracion);
+      const ease = avance * avance * (3 - 2 * avance);
+      progresoRutaRef.current = ease;
+      const actual = rutaNueva.current;
+      if (!actual) return;
+      const actualTotal = actual.getTotalLength();
+      if (avance < 1) {
+        actual.setAttribute('stroke-dasharray', String(actualTotal));
+        actual.setAttribute('stroke-dashoffset', String(Math.max(0, actualTotal * (1 - ease))));
+        raf = requestAnimationFrame(animarTrazo);
+      } else {
+        progresoRutaRef.current = 1;
+        actual.removeAttribute('stroke-dasharray');
+        actual.removeAttribute('stroke-dashoffset');
+      }
+    }
+
+    raf = requestAnimationFrame(animarTrazo);
+    return () => cancelAnimationFrame(raf);
+  }, [rutaIds, dibujarRuta, reducir, velocidad, escena.nodosIds.length]);
 
   useLayoutEffect(() => {
     const previo = dibujadas.current;
@@ -360,6 +543,7 @@ export const Pizarra = memo(function Pizarra({
       for (const { a, b, arista } of dinamicas) trazos += tramo(a, b, arista);
       aristasEnMovimiento.current?.setAttribute('d', trazos);
       dibujarActiva(posiciones);
+      dibujarRuta(posiciones);
       dibujadas.current = posiciones;
     }
 
@@ -376,7 +560,7 @@ export const Pizarra = memo(function Pizarra({
       animarNodos(animar);
     }
     return () => animarNodos(null);
-  }, [escena, layout, inclinadas, reducir, velocidad, animarNodos, dibujarActiva]);
+  }, [escena, layout, inclinadas, reducir, velocidad, animarNodos, dibujarActiva, dibujarRuta]);
 
   const verticesPorId = useMemo(
     () => new Map(escena.vertices.map(v => [v.id, v])),
@@ -461,6 +645,28 @@ export const Pizarra = memo(function Pizarra({
                 : escena.nodosBinarios.map(({ id, valor, factorEquilibrio }) => <NodoSVG key={id} id={id} valor={valor} guardar={guardarNodo}
                     fe={avl ? factorEquilibrio : undefined}
                     estado={estadoNodo(id, resaltados, visitados, emitidos)} />)}
+            <path
+              ref={rutaFija}
+              className="ruta-visitada-svg"
+              fill="none"
+              stroke="#38bdf8"
+              strokeOpacity={0.5}
+              strokeWidth={4}
+              strokeLinecap="butt"
+              strokeLinejoin="round"
+              pointerEvents="none"
+            />
+            <path
+              ref={rutaNueva}
+              className="ruta-visitada-svg"
+              fill="none"
+              stroke="#38bdf8"
+              strokeOpacity={0.5}
+              strokeWidth={4}
+              strokeLinecap="butt"
+              strokeLinejoin="round"
+              pointerEvents="none"
+            />
           </g>
         </svg>
       </div>

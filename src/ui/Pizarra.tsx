@@ -241,14 +241,18 @@ const prioridadEstado: Readonly<Record<AristaGrafo['estado'], number>> = {
   activa: 3,
 };
 
-function tramo(a: Punto, b: Punto, arista?: AristaEscena): string {
-  if (!arista?.curva) return `M${a.x} ${a.y}L${b.x} ${b.y}`;
+function curvaBezierB(a: Punto, b: Punto, arista: AristaEscena): string {
   const ox = Math.round(10 * (a.x + arista.origenDx)) / 10;
   const oy = Math.round(10 * (a.y + arista.origenDy)) / 10;
   const dx = Math.round(10 * b.x) / 10;
   const dy = Math.round(10 * (b.y + arista.destinoDy)) / 10;
   const my = Math.round(10 * ((oy + dy) / 2)) / 10;
   return `M${ox} ${oy}C${ox} ${my} ${dx} ${my} ${dx} ${dy}`;
+}
+
+function tramo(a: Punto, b: Punto, arista?: AristaEscena): string {
+  if (!arista?.curva) return `M${a.x} ${a.y}L${b.x} ${b.y}`;
+  return curvaBezierB(a, b, arista);
 }
 
 function interpolar(desde: number, hasta: number, avance: number): number {
@@ -343,6 +347,7 @@ export const Pizarra = memo(function Pizarra({
   const suprimirActivaRef = useRef(rutaIds.length >= 2);
   const anchosBRef = useRef(anchosB);
   const layoutRef = useRef(layout);
+  const esBRef = useRef(escena.esB);
   const progresoRutaRef = useRef(1);
   const prevRutaIdsRef = useRef<readonly number[]>([]);
   const aristasPorPar = useRef(mapaAristas);
@@ -370,6 +375,13 @@ export const Pizarra = memo(function Pizarra({
       const pB = puntos.get(idB) ?? layoutRef.current.posiciones[idB];
       if (!pA || !pB || !Number.isFinite(pA.x) || !Number.isFinite(pA.y) || !Number.isFinite(pB.x) || !Number.isFinite(pB.y)) {
         continue;
+      }
+      if (esBRef.current) {
+        const arista = aristasPorPar.current.get(`${idA}-${idB}`);
+        if (arista?.curva) {
+          d += curvaBezierB(pA, pB, arista);
+          continue;
+        }
       }
       const dx = pB.x - pA.x;
       const dy = pB.y - pA.y;
@@ -430,7 +442,8 @@ export const Pizarra = memo(function Pizarra({
 
   useLayoutEffect(() => {
     aristasPorPar.current = mapaAristas;
-  }, [mapaAristas]);
+    esBRef.current = escena.esB;
+  }, [mapaAristas, escena.esB]);
 
   useLayoutEffect(() => {
     anchosBRef.current = anchosB;

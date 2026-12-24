@@ -550,6 +550,11 @@ const OPCIONES_ROTACION: readonly { readonly id: TipoRotacionAVL; readonly titul
   { id: 'RL', titulo: 'Rotación doble derecha-izquierda (RL)' },
 ];
 
+const OPCIONES_ARISTA_KRUSKAL: readonly { readonly id: 'aceptar' | 'descartar'; readonly etiqueta: string; readonly titulo: string }[] = [
+  { id: 'aceptar', etiqueta: '✓ Aceptar (MST)', titulo: 'Añadir esta arista al árbol de expansión mínima' },
+  { id: 'descartar', etiqueta: '✕ Descartar (ciclo)', titulo: 'Descartar esta arista porque cierra un ciclo' },
+];
+
 function estadoOpcionPrediccion(
   evaluacion: EvaluacionPrediccion | null,
   esCorrecta: boolean,
@@ -581,6 +586,8 @@ export function BannerPrediccion({
   if (decision.clase === 'rotacion') {
     const feTexto = decision.fe > 0 ? `+${decision.fe}` : decision.fe < 0 ? `−${Math.abs(decision.fe)}` : '0';
     pregunta = `¿Qué rotación necesita el nodo ${decision.valorNodo} (FE = ${feTexto})?`;
+  } else if (decision.clase === 'aristaKruskal') {
+    pregunta = `Evaluando ${decision.origen} − ${decision.destino} (peso ${decision.peso}): ¿se acepta en el MST o se descarta por ciclo?`;
   } else {
     const tieneHijos = decision.hijoIzqId !== undefined || decision.hijoDerId !== undefined;
     const sujeto = decision.valorBuscado !== null
@@ -597,6 +604,7 @@ export function BannerPrediccion({
       role="region"
       aria-label="Modo Predecir"
       data-resultado={resultado}
+      data-clase={decision.clase}
       onPointerDown={evento => evento.stopPropagation()}
     >
       <div className="banner-predecir__cabecera">
@@ -620,23 +628,39 @@ export function BannerPrediccion({
                 </button>
               );
             })
-          : ([
-              { direccion: 'izq' as const, etiqueta: `← Izquierda (${decision.hijoIzqValor ?? 'vacío'})` },
-              { direccion: 'der' as const, etiqueta: `Derecha (${decision.hijoDerValor ?? 'vacío'}) →` },
-            ]).map(opcion => {
-              const elegida = respuesta?.clase === 'descenso' && respuesta.direccion === opcion.direccion;
-              return (
-                <button
-                  key={opcion.direccion}
-                  type="button"
-                  disabled={evaluacion !== null}
-                  data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.direccion, elegida)}
-                  onClick={() => alResponder({ clase: 'descenso', direccion: opcion.direccion })}
-                >
-                  {opcion.etiqueta}
-                </button>
-              );
-            })}
+          : decision.clase === 'aristaKruskal'
+            ? OPCIONES_ARISTA_KRUSKAL.map(opcion => {
+                const elegida = respuesta?.clase === 'aristaKruskal' && respuesta.decision === opcion.id;
+                return (
+                  <button
+                    key={opcion.id}
+                    type="button"
+                    title={opcion.titulo}
+                    disabled={evaluacion !== null}
+                    data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.id, elegida)}
+                    onClick={() => alResponder({ clase: 'aristaKruskal', decision: opcion.id })}
+                  >
+                    {opcion.etiqueta}
+                  </button>
+                );
+              })
+            : ([
+                { direccion: 'izq' as const, etiqueta: `← Izquierda (${decision.hijoIzqValor ?? 'vacío'})` },
+                { direccion: 'der' as const, etiqueta: `Derecha (${decision.hijoDerValor ?? 'vacío'}) →` },
+              ]).map(opcion => {
+                const elegida = respuesta?.clase === 'descenso' && respuesta.direccion === opcion.direccion;
+                return (
+                  <button
+                    key={opcion.direccion}
+                    type="button"
+                    disabled={evaluacion !== null}
+                    data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.direccion, elegida)}
+                    onClick={() => alResponder({ clase: 'descenso', direccion: opcion.direccion })}
+                  >
+                    {opcion.etiqueta}
+                  </button>
+                );
+              })}
       </div>
       {evaluacion && (
         <div className="banner-predecir__pie">

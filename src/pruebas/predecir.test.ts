@@ -128,7 +128,55 @@ describe('Modo Predecir: detección y evaluación de puntos de decisión', () =>
     expect(sinDesbalance.every((_, i) => detectarPuntoDecision(sinDesbalance, i)?.clase !== 'rotacion')).toBe(true);
   });
 
-  it('no dispara puntos de decisión en recorridos, Árbol B ni grafos MST y conserva intactos los árboles del historial', () => {
+  it('detecta y evalúa aristas aceptadas y descartadas por ciclo en Kruskal', () => {
+    const grafo = grafosEjemploMST[0].grafo;
+    const { pasos } = ejecutarKruskal(grafo);
+
+    const detectados = pasos
+      .map((p, i) => ({ paso: p, indice: i, decision: detectarPuntoDecision(pasos, i) }))
+      .filter(x => x.decision !== null);
+
+    expect(detectados.length).toBeGreaterThan(0);
+    expect(detectados.every(x => x.paso.tipo === 'comparar')).toBe(true);
+    expect(detectados.every(x => x.decision?.clase === 'aristaKruskal')).toBe(true);
+
+    const noComparar = pasos
+      .map((p, i) => ({ tipo: p.tipo, decision: detectarPuntoDecision(pasos, i) }))
+      .filter(x => x.tipo !== 'comparar');
+    expect(noComparar.every(x => x.decision === null)).toBe(true);
+
+    const aceptada = detectados.find(x => x.decision?.clase === 'aristaKruskal' && x.decision.correcto === 'aceptar');
+    const descartada = detectados.find(x => x.decision?.clase === 'aristaKruskal' && x.decision.correcto === 'descartar');
+    expect(aceptada).toBeDefined();
+    expect(descartada).toBeDefined();
+
+    if (aceptada?.decision?.clase === 'aristaKruskal') {
+      expect(aceptada.decision.conjuntoOrigen).toBeDefined();
+      expect(aceptada.decision.conjuntoDestino).toBeDefined();
+      const ok = evaluarPrediccion(aceptada.decision, { clase: 'aristaKruskal', decision: 'aceptar' });
+      expect(ok.correcta).toBe(true);
+      expect(ok.explicacion).toContain('conjuntos disjuntos');
+      const err = evaluarPrediccion(aceptada.decision, { clase: 'aristaKruskal', decision: 'descartar' });
+      expect(err.correcta).toBe(false);
+      expect(err.explicacion).toContain('aceptarse');
+    }
+
+    if (descartada?.decision?.clase === 'aristaKruskal') {
+      expect(descartada.decision.conjuntoOrigen).toBeDefined();
+      const ok = evaluarPrediccion(descartada.decision, { clase: 'aristaKruskal', decision: 'descartar' });
+      expect(ok.correcta).toBe(true);
+      expect(ok.explicacion).toContain('mismo conjunto');
+      expect(ok.explicacion).toContain('ciclo');
+      const err = evaluarPrediccion(descartada.decision, { clase: 'aristaKruskal', decision: 'aceptar' });
+      expect(err.correcta).toBe(false);
+      expect(err.explicacion).toContain('descartarse');
+    }
+
+    const pasosVacio = ejecutarKruskal({ vertices: [], aristas: [] }).pasos;
+    expect(pasosVacio.every((_, i) => detectarPuntoDecision(pasosVacio, i) === null)).toBe(true);
+  });
+
+  it('no dispara puntos de decisión en recorridos, Árbol B ni Prim y conserva intactos los estados del historial', () => {
     const estado = construirABB([40, 20, 60, 10, 30]);
     const arbolOriginal = estado.arbol;
     const pasosRecorrido = recorrer(arbolOriginal, 'inorden');
@@ -139,9 +187,17 @@ describe('Modo Predecir: detección y evaluación de puntos de decisión', () =>
 
     const grafo = grafosEjemploMST[0].grafo;
     const pasosPrim = ejecutarPrim(grafo, grafo.vertices[0].id).pasos;
-    const pasosKruskal = ejecutarKruskal(grafo).pasos;
     expect(pasosPrim.every((_, i) => detectarPuntoDecision(pasosPrim, i) === null)).toBe(true);
-    expect(pasosKruskal.every((_, i) => detectarPuntoDecision(pasosKruskal, i) === null)).toBe(true);
+
+    const pasosKruskal = ejecutarKruskal(grafo).pasos;
+    const refsKruskal = pasosKruskal.map(p => p.arbol);
+    pasosKruskal.forEach((_, i) => {
+      const d = detectarPuntoDecision(pasosKruskal, i);
+      if (d?.clase === 'aristaKruskal') {
+        evaluarPrediccion(d, { clase: 'aristaKruskal', decision: d.correcto });
+      }
+    });
+    expect(pasosKruskal.map(p => p.arbol)).toEqual(refsKruskal);
 
     const pasosAVL = insertarAVL(construirAVL([30, 20]), 10).pasos;
     const refsAntes = pasosAVL.map(p => p.arbol);

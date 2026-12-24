@@ -84,6 +84,7 @@ export interface Visita {
 
 export type TipoRotacionAVL = 'LL' | 'RR' | 'LR' | 'RL';
 export type DireccionDescenso = 'izq' | 'der';
+export type DecisionAristaMST = 'aceptar' | 'descartar';
 
 export type PuntoDecision =
   | {
@@ -107,11 +108,22 @@ export type PuntoDecision =
       readonly valorHijoPesado?: number;
       readonly ladoPesado: DireccionDescenso;
       readonly correcto: TipoRotacionAVL;
+    }
+  | {
+      readonly clase: 'aristaKruskal';
+      readonly idArista: string;
+      readonly origen: string;
+      readonly destino: string;
+      readonly peso: number;
+      readonly conjuntoOrigen?: readonly string[];
+      readonly conjuntoDestino?: readonly string[];
+      readonly correcto: DecisionAristaMST;
     };
 
 export type RespuestaPrediccion =
   | { readonly clase: 'descenso'; readonly direccion: DireccionDescenso }
-  | { readonly clase: 'rotacion'; readonly rotacion: TipoRotacionAVL };
+  | { readonly clase: 'rotacion'; readonly rotacion: TipoRotacionAVL }
+  | { readonly clase: 'aristaKruskal'; readonly decision: DecisionAristaMST };
 
 export interface EvaluacionPrediccion {
   readonly correcta: boolean;
@@ -158,7 +170,7 @@ export interface Paso<TArbol extends ArbolVisual = Arbol> {
   readonly salida?: readonly number[];
   readonly auxiliarMST?: EstadoAuxiliarMST;
   readonly tipo: TipoPaso;
-  readonly puntoDecision?: 'descenso' | 'rotacion';
+  readonly puntoDecision?: 'descenso' | 'rotacion' | 'aristaKruskal';
 }
 
 export type PasoB = Paso<ArbolB>;
@@ -190,12 +202,42 @@ const DESCRIPCION_ROTACION: Readonly<Record<TipoRotacionAVL, string>> = {
   RL: 'rotación doble RL (derecha y luego izquierda)',
 };
 
-/** Detecta si el paso actual representa un punto de decisión pedagógico en ABB/AVL. */
+/** Detecta si el paso actual representa un punto de decisión pedagógico en ABB, AVL o Kruskal. */
 export function detectarPuntoDecision(pasos: readonly Paso<ArbolVisual>[], indice: number): PuntoDecision | null {
   if (indice < 0 || indice + 1 >= pasos.length) return null;
   const actual = pasos[indice];
   const siguiente = pasos[indice + 1];
-  if (!actual.arbol || esGrafo(actual.arbol) || esNodoB(actual.arbol)) return null;
+  if (!actual.arbol || esNodoB(actual.arbol)) return null;
+
+  if (esGrafo(actual.arbol)) {
+    if (
+      actual.auxiliarMST?.algoritmo !== 'kruskal'
+      || actual.tipo !== 'comparar'
+      || (siguiente.tipo !== 'aceptar' && siguiente.tipo !== 'descartar')
+    ) {
+      return null;
+    }
+    const idArista = actual.resaltados.aristaEnfoque;
+    const arista = idArista ? actual.arbol.aristas.find(a => a.id === idArista) : undefined;
+    if (!arista) return null;
+
+    const origen = actual.arbol.vertices.find(v => v.id === arista.origen)?.etiqueta ?? String(arista.origen);
+    const destino = actual.arbol.vertices.find(v => v.id === arista.destino)?.etiqueta ?? String(arista.destino);
+    const conjuntos = actual.auxiliarMST.conjuntos;
+    const conjuntoOrigen = conjuntos?.find(grupo => grupo.includes(origen));
+    const conjuntoDestino = conjuntos?.find(grupo => grupo.includes(destino));
+
+    return {
+      clase: 'aristaKruskal',
+      idArista: arista.id,
+      origen,
+      destino,
+      peso: arista.peso,
+      conjuntoOrigen,
+      conjuntoDestino,
+      correcto: siguiente.tipo,
+    };
+  }
 
   if (actual.tipo === 'comparar' && siguiente.tipo === 'descender') {
     const nodo = actual.resaltados.activo !== undefined ? buscarNodoBinario(actual.arbol, actual.resaltados.activo) : null;
@@ -287,6 +329,33 @@ export function evaluarPrediccion(decision: PuntoDecision, respuesta: RespuestaP
       explicacion: correcta
         ? `¡Correcto! Corresponde bajar por ${direccion}${destino}.`
         : `No exactamente: corresponde bajar por ${direccion}${destino}.`,
+    };
+  }
+
+  if (decision.clase === 'aristaKruskal') {
+    const correcta = respuesta.clase === 'aristaKruskal' && respuesta.decision === decision.correcto;
+    const aristaTexto = `${decision.origen} − ${decision.destino} (peso ${decision.peso})`;
+
+    if (decision.correcto === 'aceptar') {
+      const detalle = decision.conjuntoOrigen && decision.conjuntoDestino
+        ? `{${decision.conjuntoOrigen.join(', ')}} y {${decision.conjuntoDestino.join(', ')}} son conjuntos disjuntos`
+        : `${decision.origen} y ${decision.destino} pertenecen a conjuntos distintos`;
+      return {
+        correcta,
+        explicacion: correcta
+          ? `¡Correcto! ${detalle}, así que ${aristaTexto} no forma ciclo y se acepta en el MST.`
+          : `No exactamente: ${detalle}, así que ${aristaTexto} no forma ciclo y debe aceptarse en el MST.`,
+      };
+    }
+
+    const detalle = decision.conjuntoOrigen
+      ? `${decision.origen} y ${decision.destino} ya están en el mismo conjunto {${decision.conjuntoOrigen.join(', ')}}`
+      : `${decision.origen} y ${decision.destino} ya pertenecen al mismo conjunto`;
+    return {
+      correcta,
+      explicacion: correcta
+        ? `¡Correcto! ${detalle}, por lo que ${aristaTexto} formaría un ciclo y se descarta.`
+        : `No exactamente: ${detalle}, por lo que ${aristaTexto} formaría un ciclo y debe descartarse.`,
     };
   }
 

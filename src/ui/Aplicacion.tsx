@@ -235,6 +235,7 @@ export function Aplicacion() {
   const esArbolB = idActual === 'arbolB';
   const esMST = idActual === 'prim' || idActual === 'kruskal';
   const esBinario = !esArbolB && !esMST;
+  const soportaPredecir = esBinario || idActual === 'kruskal';
   const algoritmoMST: AlgoritmoMST | undefined = esMST ? idActual : undefined;
   const estadoMST = algoritmoMST ? estadosMST[algoritmoMST] : undefined;
 
@@ -251,10 +252,10 @@ export function Aplicacion() {
   }>(() => ({ pasos: [], indices: new Set() }));
 
   const debePausar = useCallback((pasos: readonly PasoConLayout<ArbolVisual>[], indice: number) => {
-    if (!modoPredecir || !esBinario) return false;
+    if (!modoPredecir || !soportaPredecir) return false;
     if (resueltos.pasos === pasos && resueltos.indices.has(indice)) return false;
     return detectarPuntoDecision(pasos, indice) !== null;
-  }, [modoPredecir, esBinario, resueltos]);
+  }, [modoPredecir, soportaPredecir, resueltos]);
 
   const reproductor = useReproductor<PasoConLayout<ArbolVisual>>({ debePausar });
   const paso = reproductor.pasoActual;
@@ -263,7 +264,7 @@ export function Aplicacion() {
     : (estadoMST ? estadoMST.grafo : esArbolB ? estadoB.arbol : estado.arbol);
   const { anterior, siguiente, alternar, avanzarYReanudar } = reproductor;
 
-  const decisionActual = modoPredecir && esBinario
+  const decisionActual = modoPredecir && soportaPredecir
     ? detectarPuntoDecision(reproductor.pasos, reproductor.indice)
     : null;
   const yaResuelto = resueltos.pasos === reproductor.pasos && resueltos.indices.has(reproductor.indice);
@@ -276,7 +277,7 @@ export function Aplicacion() {
 
   useEffect(() => {
     fijarPrediccion(null);
-  }, [reproductor.pasos, reproductor.indice, modoPredecir, esBinario]);
+  }, [reproductor.pasos, reproductor.indice, modoPredecir, soportaPredecir]);
 
   const continuarDespuesDePrediccion = useCallback(() => {
     fijarPrediccion(null);
@@ -689,13 +690,13 @@ export function Aplicacion() {
           </button>
           <button
             type="button"
-            className={`boton-modo ${modoPredecir && esBinario ? 'principal' : ''}`}
+            className={`boton-modo ${modoPredecir && soportaPredecir ? 'principal' : ''}`}
             onClick={() => fijarModoPredecir(prev => !prev)}
-            aria-pressed={modoPredecir && esBinario}
-            disabled={!esBinario}
-            title={esBinario
+            aria-pressed={modoPredecir && soportaPredecir}
+            disabled={!soportaPredecir}
+            title={soportaPredecir
               ? 'Pausa automáticamente en puntos de decisión para predecir el siguiente paso'
-              : 'Disponible en los módulos ABB y AVL'}
+              : 'Disponible en los módulos ABB, AVL y Kruskal'}
           >
             <Icono>
               <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z" />

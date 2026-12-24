@@ -18,7 +18,6 @@ import {
 } from './Paneles';
 import { Pizarra, TarjetaAuxiliarMST } from './Pizarra';
 
-type Tema = 'claro' | 'oscuro';
 type Operacion = 'insertar' | 'buscar' | 'eliminar';
 
 type IdModuloBinario = 'abb' | 'avl';
@@ -47,87 +46,56 @@ const acciones: Readonly<Record<Operacion, string>> = {
 
 const codigoVacio: readonly string[] = Object.freeze([]);
 
-function leerTema(): Tema | null {
-  try {
-    const tema = localStorage.getItem('bosquejo-tema');
-    return tema === 'claro' || tema === 'oscuro' ? tema : null;
-  } catch {
-    return null;
-  }
-}
-
-function useTema() {
-  const [manual, fijarManual] = useState<Tema | null>(leerTema);
-  const [sistema, fijarSistema] = useState<Tema>(() =>
-    matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
-  const tema = manual ?? sistema;
-  useEffect(() => {
-    const consulta = matchMedia('(prefers-color-scheme: dark)');
-    const cambiar = () => fijarSistema(consulta.matches ? 'oscuro' : 'claro');
-    consulta.addEventListener('change', cambiar);
-    return () => consulta.removeEventListener('change', cambiar);
-  }, []);
-  useEffect(() => { document.documentElement.dataset.tema = tema; }, [tema]);
-
-  function alternarTema() {
-    const siguiente = tema === 'claro' ? 'oscuro' : 'claro';
-    fijarManual(siguiente);
-    try {
-      localStorage.setItem('bosquejo-tema', siguiente);
-    } catch {
-      // El tema sigue disponible durante esta sesión.
-    }
-  }
-  return { tema, alternarTema };
-}
-
 function Icono({ children, className }: { children: ReactNode; className?: string }) {
   return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
+    strokeWidth="1.6" strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true">{children}</svg>;
 }
 
 const arbolIcono = <><path d="m10.3 8-4.5 6.5m7.9-6.5 4.5 6.5" /><circle cx="12" cy="6" r="2.5" />
   <circle cx="5" cy="17" r="2.5" /><circle cx="19" cy="17" r="2.5" /></>;
 
-function BarraLateral({ tema, alternarTema, actual, alCambiar }: {
-  tema: Tema; alternarTema: () => void; actual: IdModulo; alCambiar: (id: IdModulo) => void;
+function BarraLateral({ actual, alCambiar }: {
+  actual: IdModulo; alCambiar: (id: IdModulo) => void;
 }) {
-  const etiqueta = tema === 'claro' ? 'Activar modo oscuro' : 'Activar modo claro';
   return <>
-    <nav className="barra-lateral" aria-label="Módulos del simulador">
-      <div className="marca-lateral"><div className="isotipo" aria-hidden="true">B</div><strong>Bosquejo</strong></div>
-      <p className="barra-lateral__rotulo">MÓDULOS</p>
-      <button className="modulo" aria-current={actual === 'abb' ? 'page' : undefined} aria-label="Árbol BB"
-        onClick={() => alCambiar('abb')}>
-        <Icono>{arbolIcono}</Icono><span>Árbol BB</span>
-      </button>
-      <button className="modulo" aria-current={actual === 'avl' ? 'page' : undefined} aria-label="Árbol AVL"
-        onClick={() => alCambiar('avl')}>
-        <Icono><path d="M12 3v3m-8 4h16M7 10l-4 7h8l-4-7m10 0-4 7h8l-4-7M12 7v13m-4 1h8" /></Icono>
-        <span>Árbol AVL</span>
-      </button>
-      <button className="modulo" aria-current={actual === 'arbolB' ? 'page' : undefined} aria-label="Árbol B"
-        onClick={() => alCambiar('arbolB')}>
-        <Icono><path d="M5 7h14v5H5zM3 16h6v4H3zm12 0h6v4h-6zM12 12v2H6v2m6-2h6v2" /></Icono>
-        <span>Árbol B</span>
-      </button>
-      <button className="modulo" aria-current={actual === 'prim' ? 'page' : undefined} aria-label="Prim"
-        onClick={() => alCambiar('prim')}>
-        <Icono><path d="m5 17 7-11 7 11M5 17h14" /><circle cx="12" cy="6" r="2" /><circle cx="5" cy="17" r="2" /><circle cx="19" cy="17" r="2" /></Icono>
-        <span>Prim</span>
-      </button>
-      <button className="modulo" aria-current={actual === 'kruskal' ? 'page' : undefined} aria-label="Kruskal"
-        onClick={() => alCambiar('kruskal')}>
-        <Icono><path d="m5 8 14 9M5 8l14-1M5 8v10" /><circle cx="5" cy="8" r="2" /><circle cx="19" cy="7" r="2" /><circle cx="5" cy="18" r="2" /><circle cx="19" cy="17" r="2" /></Icono>
-        <span>Kruskal</span>
-      </button>
-      <button className="modulo tema" onClick={alternarTema} aria-label={etiqueta}>
-        <Icono>{tema === 'claro' ? <path d="M20 15.1A8 8 0 0 1 9 4a8 8 0 1 0 11 11.1Z" /> :
-          <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>}</Icono>
-        <span>{etiqueta}</span>
-      </button>
-    </nav>
-    <div className="sombra-lateral" aria-hidden="true" />
+    <div className="carril-lateral">
+      <nav className="barra-lateral" aria-label="Módulos del simulador">
+        <div className="marca-lateral"><div className="isotipo" aria-hidden="true">B</div><strong>Bosquejo</strong></div>
+        <div className="barra-lateral__lista">
+          <button className="modulo" aria-current={actual === 'abb' ? 'page' : undefined} aria-label="Árbol BB"
+            onClick={() => alCambiar('abb')}>
+            <Icono>{arbolIcono}</Icono>
+            <span className="modulo__texto">Árbol BB</span>
+            <span className="modulo__indice" aria-hidden="true">01</span>
+          </button>
+          <button className="modulo" aria-current={actual === 'avl' ? 'page' : undefined} aria-label="Árbol AVL"
+            onClick={() => alCambiar('avl')}>
+            <Icono><path d="M12 3v3m-8 4h16M7 10l-4 7h8l-4-7m10 0-4 7h8l-4-7M12 7v13m-4 1h8" /></Icono>
+            <span className="modulo__texto">Árbol AVL</span>
+            <span className="modulo__indice" aria-hidden="true">02</span>
+          </button>
+          <button className="modulo" aria-current={actual === 'arbolB' ? 'page' : undefined} aria-label="Árbol B"
+            onClick={() => alCambiar('arbolB')}>
+            <Icono><path d="M5 7h14v5H5zM3 16h6v4H3zm12 0h6v4h-6zM12 12v2H6v2m6-2h6v2" /></Icono>
+            <span className="modulo__texto">Árbol B</span>
+            <span className="modulo__indice" aria-hidden="true">03</span>
+          </button>
+          <button className="modulo" aria-current={actual === 'prim' ? 'page' : undefined} aria-label="Prim"
+            onClick={() => alCambiar('prim')}>
+            <Icono><path d="m5 17 7-11 7 11M5 17h14" /><circle cx="12" cy="6" r="2" /><circle cx="5" cy="17" r="2" /><circle cx="19" cy="17" r="2" /></Icono>
+            <span className="modulo__texto">Prim</span>
+            <span className="modulo__indice" aria-hidden="true">04</span>
+          </button>
+          <button className="modulo" aria-current={actual === 'kruskal' ? 'page' : undefined} aria-label="Kruskal"
+            onClick={() => alCambiar('kruskal')}>
+            <Icono><path d="m5 8 14 9M5 8l14-1M5 8v10" /><circle cx="5" cy="8" r="2" /><circle cx="19" cy="7" r="2" /><circle cx="5" cy="18" r="2" /><circle cx="19" cy="17" r="2" /></Icono>
+            <span className="modulo__texto">Kruskal</span>
+            <span className="modulo__indice" aria-hidden="true">05</span>
+          </button>
+        </div>
+      </nav>
+      <div className="sombra-lateral" aria-hidden="true" />
+    </div>
   </>;
 }
 
@@ -212,7 +180,6 @@ async function copiarAlPortapapeles(texto: string): Promise<boolean> {
 }
 
 export function Aplicacion() {
-  const { tema, alternarTema } = useTema();
   const [idActual, fijarIdActual] = useState<IdModulo>('abb');
   const [modulo, fijarModulo] = useState<Modulo>(moduloABB);
   const [moduloB, fijarModuloB] = useState<typeof ModuloArbolBTipo | null>(null);
@@ -666,13 +633,16 @@ export function Aplicacion() {
   return <main className={modoClase ? 'aplicacion modo-clase' : 'aplicacion'}>
     <section className="pantalla-pequena">
       <div className="isotipo" aria-hidden="true">B</div>
-      <p className="rotulo">BOSQUEJO</p><h1>Un poco más de espacio</h1>
-      <p>Abre el simulador en una computadora o amplía la ventana a 1024 píxeles para ver la pizarra completa.</p>
+      <h1>Un poco más de espacio</h1>
+      <p>Abre Bosquejo en una computadora o amplía la ventana a 1024 píxeles para trabajar con la pizarra completa.</p>
     </section>
     <div className="simulador">
-      <BarraLateral tema={tema} alternarTema={alternarTema} actual={idActual} alCambiar={cambiarModulo} />
+      <BarraLateral actual={idActual} alCambiar={cambiarModulo} />
       <header className="cabecera">
-        <div><h1>Bosquejo</h1></div>
+        <div className="cabecera__marca">
+          <h1>Bosquejo</h1>
+          <span className="cabecera__subtitulo">Cuaderno interactivo de algoritmos</span>
+        </div>
         <div className="cabecera__acciones">
           <button
             type="button"
@@ -683,7 +653,7 @@ export function Aplicacion() {
             title={modoClase ? 'Salir de modo clase (F)' : 'Modo clase / proyector (F)'}
           >
             <Icono>
-              <path d="M2 4h20M4 4v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4M12 17v4m-4 0h8" />
+              <rect x="3" y="4" width="18" height="12" /><path d="M12 16v4m-4 0h8" />
             </Icono>
             <span>Modo Clase</span>
           </button>
@@ -698,7 +668,7 @@ export function Aplicacion() {
               : 'Disponible en los módulos ABB y AVL'}
           >
             <Icono>
-              <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z" />
+              <path d="M12 3 21 12 12 21 3 12Z" /><circle cx="12" cy="12" r="2" />
             </Icono>
             <span>Modo Predecir</span>
           </button>
@@ -731,98 +701,108 @@ export function Aplicacion() {
         </aside>
       </div>
       <footer className="barra-acciones" aria-label="Controles del simulador">
-        {esMST && estadoMST && algoritmoMST ? <>
-          <ControlesOperarMST
-            algoritmo={algoritmoMST}
-            ejemplos={grafosEjemploMST}
-            ejemploId={estadoMST.ejemploId}
-            vertices={estadoMST.grafo.vertices}
-            inicioId={estadoMST.inicioId}
-            error={error}
-            reproduciendo={reproductor.reproduciendo}
-            estadoPasado={estadoPasado}
-            puedeReiniciar={cantidadPasos > 0}
-            alSeleccionarEjemplo={seleccionarEjemploMST}
-            alAleatorio={generarAleatorioMST}
-            alCambiarInicio={cambiarInicioPrim}
-            alEjecutar={ejecutarAlgoritmoMST}
-            alAgregarVertice={agregarVerticeMST}
-            alLimpiarMarcas={reiniciarMST}
-          />
-          <PanelEditarAristaMST
-            vertices={estadoMST.grafo.vertices}
-            errorArista={errorArista}
-            alLimpiarError={() => fijarErrorArista('')}
-            alAgregarArista={agregarAristaMST}
-          />
-        </> : esArbolB ? <>
-          <ControlesOperarArbolB
-            orden={estadoB.orden}
-            entrada={entrada}
-            error={error}
-            reproduciendo={reproductor.reproduciendo}
-            estadoPasado={estadoPasado}
-            puedeLimpiar={!!estadoB.arbol || cantidadPasos > 0}
-            puedeCompartir={!!estadoB.arbol}
-            alCambiarOrden={cambiarOrdenB}
-            alCambiarEntrada={valor => { fijarEntrada(valor); fijarError(''); }}
-            alInsertar={() => operarB('insertar')}
-            alBuscar={() => operarB('buscar')}
-            alEjemplo={() => restablecerB('ejemplo')}
-            alLimpiar={() => restablecerB('limpiar')}
-            alCompartir={compartirSecuencia}
-          />
-          <PanelPropiedadesArbolB orden={estadoB.orden} />
-        </> : <>
-          <section className="grupo-control">
-            <div className="titulo-grupo"><span className="rotulo">OPERAR</span>
-              {estadoPasado && <span className="paso-previo" title="La próxima operación parte del resultado final.">Vista de un paso anterior</span>}
-            </div>
-            <form className="fila-control" onSubmit={enviar} noValidate>
-              <input aria-label="Valor entero" aria-invalid={!!error} aria-describedby={error ? 'error-valor' : undefined}
-                value={entrada} onChange={event => { fijarEntrada(event.target.value); fijarError(''); }}
-                placeholder="Valor" inputMode="text" autoComplete="off" maxLength={12} />
-              <button type="submit" className={reproductor.reproduciendo ? '' : 'principal'}>Insertar</button>
-              <button type="button" onClick={() => operar('buscar')}>Buscar</button>
-              <button type="button" onClick={() => operar('eliminar')}>Eliminar</button>
-            </form>
-            <div className="fila-secundaria">
-              {error ? <span id="error-valor" className="error" role="alert">{error}</span> : <>
-                <button onClick={demostrar} title="Inicia un árbol nuevo con siete valores ascendentes">{modulo.tituloDemo}</button>
-                <button onClick={() => restablecer('limpiar')} disabled={!estado.arbol && !cantidadPasos}>Limpiar</button>
-                <button type="button" onClick={compartirSecuencia} disabled={!estado.arbol}
-                  title="Copia un enlace con el módulo y los valores actuales">Compartir</button>
-              </>}
-            </div>
-          </section>
-          <section className="grupo-control grupo-recorrer">
-            <p className="rotulo">RECORRER</p>
+        <div className="barra-principal">
+          {esMST && estadoMST && algoritmoMST ? <>
+            <ControlesOperarMST
+              algoritmo={algoritmoMST}
+              ejemplos={grafosEjemploMST}
+              ejemploId={estadoMST.ejemploId}
+              vertices={estadoMST.grafo.vertices}
+              inicioId={estadoMST.inicioId}
+              reproduciendo={reproductor.reproduciendo}
+              alSeleccionarEjemplo={seleccionarEjemploMST}
+              alAleatorio={generarAleatorioMST}
+              alCambiarInicio={cambiarInicioPrim}
+              alEjecutar={ejecutarAlgoritmoMST}
+            />
+            <PanelEditarAristaMST
+              vertices={estadoMST.grafo.vertices}
+              errorArista={errorArista}
+              alLimpiarError={() => fijarErrorArista('')}
+              alAgregarArista={agregarAristaMST}
+            />
+          </> : esArbolB ? <>
+            <ControlesOperarArbolB
+              orden={estadoB.orden}
+              entrada={entrada}
+              error={error}
+              reproduciendo={reproductor.reproduciendo}
+              alCambiarOrden={cambiarOrdenB}
+              alCambiarEntrada={valor => { fijarEntrada(valor); fijarError(''); }}
+              alInsertar={() => operarB('insertar')}
+              alBuscar={() => operarB('buscar')}
+            />
+            <PanelPropiedadesArbolB orden={estadoB.orden} />
+          </> : <>
+            <section className="grupo-control" aria-label="Operaciones del árbol">
+              <form className="fila-control" onSubmit={enviar} noValidate>
+                <input aria-label="Valor entero" aria-invalid={!!error} aria-describedby={error ? 'error-valor' : undefined}
+                  value={entrada} onChange={event => { fijarEntrada(event.target.value); fijarError(''); }}
+                  placeholder="Valor" inputMode="text" autoComplete="off" maxLength={12} />
+                <button type="submit" className={reproductor.reproduciendo ? '' : 'principal'}>Insertar</button>
+                <button type="button" onClick={() => operar('buscar')}>Buscar</button>
+                <button type="button" onClick={() => operar('eliminar')}>Eliminar</button>
+              </form>
+            </section>
+            <section className="grupo-control grupo-recorrer" aria-label="Recorridos">
+              <div className="fila-control">
+                {(Object.keys(nombresRecorridos) as Recorrido[]).map(recorrido =>
+                  <button key={recorrido} type="button" className="boton-recorrido" onClick={() => iniciarRecorrido(recorrido)}
+                    aria-pressed={contenido.recorrido === recorrido}>{nombresRecorridos[recorrido]}</button>)}
+              </div>
+            </section>
+          </>}
+          <section className="grupo-control grupo-reproductor" aria-label="Reproducción paso a paso">
             <div className="fila-control">
-              {(Object.keys(nombresRecorridos) as Recorrido[]).map(recorrido =>
-                <button key={recorrido} onClick={() => iniciarRecorrido(recorrido)}
-                  aria-pressed={contenido.recorrido === recorrido}>{nombresRecorridos[recorrido]}</button>)}
+              <span className="conteo-pasos">{cantidadPasos ? `${reproductor.indice + 1} / ${cantidadPasos}` : 'Sin pasos'}</span>
+              <button type="button" className="icono-control" onClick={reproductor.anterior} disabled={reproductor.indice <= 0} aria-label="Paso anterior">
+                <Icono><path d="m14 6-6 6 6 6" /></Icono>
+              </button>
+              <button type="button" className={`icono-control ${reproductor.reproduciendo ? 'principal' : ''}`} onClick={alternarReproduccion}
+                disabled={cantidadPasos <= 1 || mostrarBannerPredecir} aria-label={reproductor.reproduciendo ? 'Pausar' : 'Reproducir'}>
+                <Icono>{reproductor.reproduciendo ? <path d="M9 6v12m6-12v12" /> : <path d="m9 5 10 7-10 7z" />}</Icono>
+              </button>
+              <button type="button" className="icono-control" onClick={reproductor.siguiente} disabled={reproductor.indice >= cantidadPasos - 1 || mostrarBannerPredecir} aria-label="Paso siguiente">
+                <Icono><path d="m10 6 6 6-6 6" /></Icono>
+              </button>
+              <select aria-label="Velocidad" value={reproductor.velocidad}
+                onChange={evento => reproductor.cambiarVelocidad(Number(evento.target.value) as Velocidad)}>
+                {VELOCIDADES.map(velocidad => <option key={velocidad} value={velocidad}>{String(velocidad).replace('.', ',')}×</option>)}
+              </select>
             </div>
           </section>
-        </>}
-        <section className="grupo-control grupo-reproductor">
-          <div className="titulo-grupo"><span className="rotulo">REPRODUCIR</span><span className="conteo-pasos">{cantidadPasos ? `${reproductor.indice + 1} / ${cantidadPasos}` : 'Sin pasos'}</span></div>
-          <div className="fila-control">
-            <button className="icono-control" onClick={reproductor.anterior} disabled={reproductor.indice <= 0} aria-label="Paso anterior">
-              <Icono><path d="m14 6-6 6 6 6" /></Icono>
-            </button>
-            <button className={`icono-control ${reproductor.reproduciendo ? 'principal' : ''}`} onClick={alternarReproduccion}
-              disabled={cantidadPasos <= 1 || mostrarBannerPredecir} aria-label={reproductor.reproduciendo ? 'Pausar' : 'Reproducir'}>
-              <Icono>{reproductor.reproduciendo ? <path d="M9 6v12m6-12v12" /> : <path d="m9 5 10 7-10 7z" />}</Icono>
-            </button>
-            <button className="icono-control" onClick={reproductor.siguiente} disabled={reproductor.indice >= cantidadPasos - 1 || mostrarBannerPredecir} aria-label="Paso siguiente">
-              <Icono><path d="m10 6 6 6-6 6" /></Icono>
-            </button>
-            <select aria-label="Velocidad" value={reproductor.velocidad}
-              onChange={evento => reproductor.cambiarVelocidad(Number(evento.target.value) as Velocidad)}>
-              {VELOCIDADES.map(velocidad => <option key={velocidad} value={velocidad}>{String(velocidad).replace('.', ',')}×</option>)}
-            </select>
+        </div>
+        <div className="barra-utilidades">
+          <div className="herramientas" role="toolbar" aria-label="Herramientas del módulo">
+            {esMST ? <>
+              <button type="button" onClick={agregarVerticeMST} title="Añadir un nuevo vértice al grafo">+ Nodo</button>
+              <button type="button" onClick={reiniciarMST} disabled={cantidadPasos === 0}>Reiniciar</button>
+            </> : esArbolB ? <>
+              <button type="button" onClick={() => restablecerB('ejemplo')} title="Carga un Árbol B de ejemplo para el orden seleccionado">Ejemplo</button>
+              <button type="button" onClick={() => restablecerB('limpiar')} disabled={!estadoB.arbol && !cantidadPasos}>Limpiar</button>
+              <button type="button" onClick={compartirSecuencia} disabled={!estadoB.arbol}
+                title="Copia un enlace con el módulo y los valores actuales">Compartir</button>
+            </> : <>
+              <button type="button" onClick={demostrar} title="Inicia un árbol nuevo con siete valores ascendentes">{modulo.tituloDemo}</button>
+              <button type="button" onClick={() => restablecer('limpiar')} disabled={!estado.arbol && !cantidadPasos}>Limpiar</button>
+              <button type="button" onClick={compartirSecuencia} disabled={!estado.arbol}
+                title="Copia un enlace con el módulo y los valores actuales">Compartir</button>
+            </>}
           </div>
-        </section>
+          <div className="estado-barra">
+            {error ? (
+              <span id="error-valor" className="error" role="alert">{error}</span>
+            ) : errorArista ? (
+              <span id="error-arista" className="error" role="alert">{errorArista}</span>
+            ) : estadoPasado ? (
+              <span className="paso-previo" title="La próxima operación parte del resultado final.">Vista de un paso anterior</span>
+            ) : (
+              <span className="atajos-ayuda">
+                {esMST ? 'Peso entero entre 1 y 99' : '←/→ paso · Espacio reproducir · F modo clase'}
+              </span>
+            )}
+          </div>
+        </div>
       </footer>
       {avisoCompartir && (
         <div className="notificacion-breve" role="status" aria-live="polite">

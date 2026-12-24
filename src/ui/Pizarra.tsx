@@ -148,8 +148,8 @@ const NodoSVG = memo(function NodoSVG({ id, valor, estado, fe, candidato, alEleg
     {fe !== undefined && <g className="pastilla-fe" transform="translate(19 -19)" data-fe={fe}
       data-desbalance={Math.abs(fe) > 1}>
       <title>Factor de equilibrio: {fe}</title>
-      <rect x="-9" y="-8" width="23" height="16" rx="7" />
-      <text x="2.5" textAnchor="middle" dominantBaseline="central">{fe > 0 ? '+' : ''}{fe}</text>
+      <rect x="-10" y="-8" width="24" height="16" rx="0" />
+      <text x="2" textAnchor="middle" dominantBaseline="central">{fe > 0 ? '+' : ''}{fe}</text>
     </g>}
   </g>;
 });
@@ -165,13 +165,13 @@ const NodoBSVG = memo(function NodoBSVG({ id, claves, estado, celdaActiva, celda
   const yInicio = -ALTO_NODO_B / 2;
   return <g ref={ref} className="nodo-svg nodo-b" data-nodo-id={id} data-estado={estado}
     data-celda-activa={celdaActiva !== undefined ? 'true' : undefined}>
-    <rect className="caja-b" x={xInicio} y={yInicio} width={ancho} height={ALTO_NODO_B} rx={8} />
+    <rect className="caja-b" x={xInicio} y={yInicio} width={ancho} height={ALTO_NODO_B} rx={0} />
     {claves.map((clave, i) => {
       const cx = xInicio + i * ANCHO_CELDA_B;
       const tipoCelda = celdaMediana === i ? 'mediana' : celdaActiva === i ? 'activa' : undefined;
       return <g key={i} className="celda-b" data-celda={tipoCelda}>
-        {tipoCelda && <rect className="celda-b__fondo" x={cx + 2} y={yInicio + 2}
-          width={ANCHO_CELDA_B - 4} height={ALTO_NODO_B - 4} rx={6} />}
+        {tipoCelda && <rect className="celda-b__fondo" x={cx + 1.5} y={yInicio + 1.5}
+          width={ANCHO_CELDA_B - 3} height={ALTO_NODO_B - 3} rx={0} />}
         {i > 0 && <line className="divisor-b" x1={cx} y1={yInicio} x2={cx} y2={yInicio + ALTO_NODO_B} />}
         <text x={cx + ANCHO_CELDA_B / 2} y={0} textAnchor="middle" dominantBaseline="central">{clave}</text>
       </g>;
@@ -179,7 +179,7 @@ const NodoBSVG = memo(function NodoBSVG({ id, claves, estado, celdaActiva, celda
     {celdaMediana !== undefined && <g className="insignia-mediana"
       transform={`translate(${xInicio + celdaMediana * ANCHO_CELDA_B + ANCHO_CELDA_B / 2} ${yInicio - 10})`}>
       <title>Clave mediana que subirá al padre al dividir el nodo</title>
-      <rect x="-24" y="-8" width="48" height="16" rx="8" />
+      <rect x="-24" y="-8" width="48" height="16" rx="0" />
       <text textAnchor="middle" dominantBaseline="central">↑ sube</text>
     </g>}
   </g>;
@@ -199,13 +199,13 @@ export function TarjetaAuxiliarMST({ auxiliar }: { auxiliar: EstadoAuxiliarMST }
   if (auxiliar.algoritmo === 'prim') {
     const cola = auxiliar.colaPrioridad ?? [];
     return <aside className="recorrido-flotante auxiliar-mst" aria-label="Cola de prioridad y costo del MST">
-      <p className="rotulo">COLA DE PRIORIDAD (MIN-HEAP)</p>
+      <p className="auxiliar-titulo">Cola de prioridad (Min-Heap)</p>
       <div className="lista-mst" aria-label="Aristas candidatas ordenadas por peso">
         {cola.length === 0 ? <span className="sin-fichas">Vacía</span> : cola.map((entrada, i) =>
           <span className="ficha ficha-arista" key={`${entrada.idArista}-${entrada.origen}-${entrada.destino}`}
             data-primero={i === 0}>({entrada.peso}, {entrada.origen} − {entrada.destino})</span>)}
       </div>
-      <p className="rotulo salida-rotulo">COSTO TOTAL MST</p>
+      <p className="auxiliar-titulo salida-rotulo">Costo total MST</p>
       <div className="fichas" aria-label="Costo total acumulado del MST">
         <span className="ficha ficha-costo">{auxiliar.costoTotal}</span>
       </div>
@@ -215,19 +215,19 @@ export function TarjetaAuxiliarMST({ auxiliar }: { auxiliar: EstadoAuxiliarMST }
   const aristas = auxiliar.aristasOrdenadas ?? [];
   const conjuntos = auxiliar.conjuntos ?? [];
   return <aside className="recorrido-flotante auxiliar-mst" aria-label="Aristas ordenadas y conjuntos disjuntos">
-    <p className="rotulo">ARISTAS ORDENADAS</p>
+    <p className="auxiliar-titulo">Aristas ordenadas</p>
     <div className="lista-mst" aria-label="Aristas ordenadas por peso">
       {aristas.length === 0 ? <span className="sin-fichas">Sin aristas</span> : aristas.map(entrada =>
         <span className="ficha ficha-arista" key={entrada.idArista} data-estado-arista={entrada.estado}>
           ({entrada.peso}, {entrada.origen} − {entrada.destino})
         </span>)}
     </div>
-    <p className="rotulo salida-rotulo">CONJUNTOS DISJUNTOS (DSU)</p>
+    <p className="auxiliar-titulo salida-rotulo">Conjuntos disjuntos (DSU)</p>
     <div className="fichas" aria-label="Conjuntos disjuntos activos">
       {conjuntos.length === 0 ? <span className="sin-fichas">Vacío</span> : conjuntos.map(grupo =>
         <span className="ficha ficha-dsu" key={grupo.join(',')}>{`{${grupo.join(', ')}}`}</span>)}
     </div>
-    <p className="rotulo salida-rotulo">COSTO TOTAL MST</p>
+    <p className="auxiliar-titulo salida-rotulo">Costo total MST</p>
     <div className="fichas" aria-label="Costo total acumulado del MST">
       <span className="ficha ficha-costo">{auxiliar.costoTotal}</span>
     </div>
@@ -598,12 +598,12 @@ export const Pizarra = memo(function Pizarra({
     && altura > 2 * Math.floor(Math.log2(elementosEficiencia));
   return <section className="pizarra" aria-label={modoGrafo ? 'Pizarra del grafo' : 'Pizarra del árbol'}>
     <div className="pizarra__cabecera">
-      <div><p className="rotulo">PIZARRA</p><h2>{titulo}</h2></div>
+      <h2>{titulo}</h2>
       <div className="indicadores">
         {orden !== undefined && <span>Orden m = {orden}</span>}
         {resaltados.rotacion && <span className="indicador-rotacion">Rotación {resaltados.rotacion}</span>}
         {resaltados.clavePromovida !== undefined && <span className="indicador-rotacion">División · sube {resaltados.clavePromovida}</span>}
-        {modoGrafo && costoMST !== undefined && <span className="indicador-mst">Costo MST: {costoMST}</span>}
+        {modoGrafo && costoMST !== undefined && <span className="indicador-mst">Costo MST {costoMST}</span>}
         {modoGrafo ? <>
           <span>{total} {total === 1 ? 'vértice' : 'vértices'}</span>
           <span>{escena.aristasGrafo.length} {escena.aristasGrafo.length === 1 ? 'arista' : 'aristas'}</span>
@@ -611,7 +611,7 @@ export const Pizarra = memo(function Pizarra({
           {elementosEficiencia > 0 && <span className="indicador-eficiencia"
             data-eficiencia={degenerado ? 'degenerado' : 'optimo'}
             title={`Comparaciones realizadas vs. cota teórica ⌊log₂(${elementosEficiencia})⌋ + 1 = ${refLog}`}>
-            {comparaciones ?? 0} comp. · ref {refLog}{degenerado ? ' · O(n)' : ''}
+            {comparaciones ?? 0} comp. (ref {refLog}){degenerado ? ' · O(n)' : ''}
           </span>}
           <span>{total} {total === 1 ? 'nodo' : 'nodos'}</span>
           {modoB && <span>{escena.totalClaves} {escena.totalClaves === 1 ? 'clave' : 'claves'}</span>}
@@ -641,7 +641,7 @@ export const Pizarra = memo(function Pizarra({
                   data-enfoque={enfocada ? 'true' : undefined}>
                   <line x1={o.x} y1={o.y} x2={d.x} y2={d.y} />
                   <g className="peso-arista" transform={`translate(${mx} ${my})`}>
-                    <rect x="-13" y="-10" width="26" height="20" rx="7" />
+                    <rect x="-13" y="-10" width="26" height="20" rx="0" />
                     <text textAnchor="middle" dominantBaseline="central">{arista.peso}</text>
                   </g>
                 </g>;
@@ -667,9 +667,9 @@ export const Pizarra = memo(function Pizarra({
               ref={rutaFija}
               className="ruta-visitada-svg"
               fill="none"
-              stroke="#38bdf8"
-              strokeOpacity={0.5}
-              strokeWidth={4}
+              stroke="#1D4ED8"
+              strokeOpacity={0.35}
+              strokeWidth={3}
               strokeLinecap="butt"
               strokeLinejoin="round"
               pointerEvents="none"
@@ -678,9 +678,9 @@ export const Pizarra = memo(function Pizarra({
               ref={rutaNueva}
               className="ruta-visitada-svg"
               fill="none"
-              stroke="#38bdf8"
-              strokeOpacity={0.5}
-              strokeWidth={4}
+              stroke="#1D4ED8"
+              strokeOpacity={0.35}
+              strokeWidth={3}
               strokeLinecap="butt"
               strokeLinejoin="round"
               pointerEvents="none"

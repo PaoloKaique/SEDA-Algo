@@ -48,8 +48,8 @@ export function PanelCodigo({ codigo, titulo, linea }: {
 
   return <section className="panel panel-codigo" aria-labelledby="titulo-codigo">
     <header className="cabecera-panel">
-      <div><p className="rotulo">EN EJECUCIÓN</p><h2 id="titulo-codigo">{titulo || 'Código'}</h2></div>
-      <span className="chip">Python</span>
+      <h2 id="titulo-codigo">{titulo || 'Código'}</h2>
+      <span className="meta-lenguaje">{linea !== undefined ? `Python · L${linea}` : 'Python'}</span>
     </header>
     {codigo.length > 0 ? <div className="listado-codigo" ref={listado} tabIndex={0} aria-label="Código Python">
       {codigo.map((texto, i) => <LineaCodigo key={i} linea={texto} numero={i + 1} activa={i + 1 === linea} />)}
@@ -194,41 +194,19 @@ function TerminoGlosario({ termino, definicion }: { termino: string; definicion:
       onMouseLeave={() => fijarCoords(null)}
       onFocus={e => mostrar(e.currentTarget)}
       onBlur={() => fijarCoords(null)}
-      style={{
-        borderBottom: '1px dotted currentColor',
-        cursor: 'help',
-        color: '#7dd3fc',
-      }}
     >
       {termino}
       {coords && (
         <span
           role="tooltip"
+          className="glosario-tooltip"
           style={{
-            position: 'fixed',
             left: coords.x,
             top: coords.y,
             transform: coords.abajo ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
-            zIndex: 1000,
-            width: 'max-content',
-            maxWidth: '280px',
-            padding: '8px 10px',
-            borderRadius: '8px',
-            backgroundColor: '#0f172a',
-            border: '1px solid rgba(125, 211, 252, 0.35)',
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
-            color: '#e2e8f0',
-            fontSize: '0.78rem',
-            lineHeight: 1.4,
-            fontWeight: 400,
-            pointerEvents: 'none',
-            textAlign: 'left',
-            whiteSpace: 'normal',
           }}
         >
-          <strong style={{ display: 'block', color: '#7dd3fc', marginBottom: '2px', fontSize: '0.75rem' }}>
-            {termino}
-          </strong>
+          <strong className="glosario-tooltip__titulo">{termino}</strong>
           {definicion}
         </span>
       )}
@@ -315,7 +293,7 @@ export function PanelExplicacion({ pasos, indice, alSaltar, mensajeVacio, orden 
         </li>)}
       </ol>
     </> : <div className="explicacion">
-      {paso && !historial && <p className="rotulo">PASO {indice + 1} DE {pasos.length}</p>}
+      {paso && !historial && <p className="meta-paso">Paso {indice + 1} de {pasos.length}</p>}
       <p aria-live="polite">{historial
         ? 'Todavía no hay pasos en el historial.'
         : resaltarGlosario(paso?.mensaje ?? mensajeVacio ?? 'Inserta, busca o elimina un valor. Aquí podrás leer lo que ocurre en cada paso.')}</p>
@@ -327,12 +305,12 @@ export function PilaLlamadas({ paso, esCola }: { paso: Paso<ArbolVisual>; esCola
   const marcos = paso.pila;
   const salida = paso.salida ?? [];
   return <aside className="recorrido-flotante" aria-label={esCola ? 'Cola y salida del recorrido' : 'Pila y salida del recorrido'}>
-    <p className="rotulo">{esCola ? 'COLA' : 'PILA DE LLAMADAS'}</p>
+    <p className="auxiliar-titulo">{esCola ? 'Cola' : 'Pila de llamadas'}</p>
     <div className="fichas" aria-label={esCola ? 'Frente de la cola primero' : 'Cima de la pila primero'}>
       {marcos.length === 0 ? <span className="sin-fichas">Vacía</span> : marcos.map(({ id, valor }, i) =>
         <span className="ficha" key={id} data-primero={i === 0}>{valor}</span>)}
     </div>
-    <p className="rotulo salida-rotulo">SALIDA</p>
+    <p className="auxiliar-titulo salida-rotulo">Salida</p>
     <div className="fichas salida-fichas" aria-label="Valores emitidos">
       {salida.length === 0 ? <span className="sin-fichas">Aún sin valores</span> : salida.map(valor =>
         <span className="ficha ficha-salida" key={valor}>{valor}</span>)}
@@ -347,41 +325,26 @@ export function ControlesOperarArbolB({
   entrada,
   error,
   reproduciendo,
-  estadoPasado,
-  puedeLimpiar,
-  puedeCompartir,
   alCambiarOrden,
   alCambiarEntrada,
   alInsertar,
   alBuscar,
-  alEjemplo,
-  alLimpiar,
-  alCompartir,
 }: {
   orden: OrdenArbolB;
   entrada: string;
   error: string;
   reproduciendo: boolean;
-  estadoPasado: boolean;
-  puedeLimpiar: boolean;
-  puedeCompartir?: boolean;
   alCambiarOrden: (orden: OrdenArbolB) => void;
   alCambiarEntrada: (valor: string) => void;
   alInsertar: () => void;
   alBuscar: () => void;
-  alEjemplo: () => void;
-  alLimpiar: () => void;
-  alCompartir?: () => void;
 }) {
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     alInsertar();
   }
 
-  return <section className="grupo-control">
-    <div className="titulo-grupo"><span className="rotulo">OPERAR</span>
-      {estadoPasado && <span className="paso-previo" title="La próxima operación parte del resultado final.">Vista de un paso anterior</span>}
-    </div>
+  return <section className="grupo-control" aria-label="Operaciones del Árbol B">
     <form className="fila-control" onSubmit={enviar} noValidate>
       <select aria-label="Orden m del Árbol B" title="Orden m del Árbol B (reinicia el árbol al cambiar)"
         value={orden} onChange={evento => alCambiarOrden(Number(evento.target.value) as OrdenArbolB)}>
@@ -393,17 +356,6 @@ export function ControlesOperarArbolB({
       <button type="submit" className={reproduciendo ? '' : 'principal'}>Insertar</button>
       <button type="button" onClick={alBuscar}>Buscar</button>
     </form>
-    <div className="fila-secundaria">
-      {error ? <span id="error-valor" className="error" role="alert">{error}</span> : <>
-        <button type="button" onClick={alEjemplo} title="Carga un Árbol B de ejemplo para el orden seleccionado">Ejemplo</button>
-        <button type="button" onClick={alLimpiar} disabled={!puedeLimpiar}>Limpiar</button>
-        {alCompartir && (
-          <button type="button" onClick={alCompartir} disabled={!puedeCompartir} title="Copia un enlace con el módulo y los valores actuales">
-            Compartir
-          </button>
-        )}
-      </>}
-    </div>
   </section>;
 }
 
@@ -411,12 +363,11 @@ export function PanelPropiedadesArbolB({ orden }: { orden: OrdenArbolB }) {
   const maxClaves = orden - 1;
   const minClaves = Math.ceil(orden / 2) - 1;
   return <section className="grupo-control grupo-recorrer" aria-label="Propiedades del Árbol B">
-    <p className="rotulo">PROPIEDADES (ORDEN m = {orden})</p>
     <div className="propiedades-b">
-      <span>Máx. claves: {maxClaves}</span>
-      <span>Mín. claves: {minClaves}</span>
-      <span>Máx. hijos: {orden}</span>
-      <span>Split: {orden} claves</span>
+      <span>Orden m = {orden}</span>
+      <span>Máx. claves {maxClaves}</span>
+      <span>Mín. claves {minClaves}</span>
+      <span>Split {orden}</span>
     </div>
   </section>;
 }
@@ -427,38 +378,25 @@ export function ControlesOperarMST({
   ejemploId,
   vertices,
   inicioId,
-  error,
   reproduciendo,
-  estadoPasado,
-  puedeReiniciar,
   alSeleccionarEjemplo,
   alAleatorio,
   alCambiarInicio,
   alEjecutar,
-  alAgregarVertice,
-  alLimpiarMarcas,
 }: {
   algoritmo: AlgoritmoMST;
   ejemplos: readonly EjemploGrafoMST[];
   ejemploId: string;
   vertices: readonly VerticeGrafo[];
   inicioId: number;
-  error: string;
   reproduciendo: boolean;
-  estadoPasado: boolean;
-  puedeReiniciar: boolean;
   alSeleccionarEjemplo: (id: string) => void;
   alAleatorio: () => void;
   alCambiarInicio: (id: number) => void;
   alEjecutar: () => void;
-  alAgregarVertice: () => void;
-  alLimpiarMarcas: () => void;
 }) {
   const esPredefinido = ejemplos.some(e => e.id === ejemploId);
-  return <section className="grupo-control">
-    <div className="titulo-grupo"><span className="rotulo">OPERAR</span>
-      {estadoPasado && <span className="paso-previo" title="La próxima operación parte del grafo actual.">Vista de un paso anterior</span>}
-    </div>
+  return <section className="grupo-control" aria-label="Controles del grafo">
     <div className="fila-control">
       <select className="select-ejemplo" aria-label="Grafo predefinido"
         value={esPredefinido ? ejemploId : 'personalizado'}
@@ -479,12 +417,6 @@ export function ControlesOperarMST({
         disabled={vertices.length === 0}>
         Ejecutar {algoritmo === 'prim' ? 'Prim' : 'Kruskal'}
       </button>
-    </div>
-    <div className="fila-secundaria">
-      {error ? <span id="error-valor" className="error" role="alert">{error}</span> : <>
-        <button type="button" onClick={alAgregarVertice} title="Añadir un nuevo vértice al grafo">+ Nodo</button>
-        <button type="button" onClick={alLimpiarMarcas} disabled={!puedeReiniciar}>Reiniciar</button>
-      </>}
     </div>
   </section>;
 }
@@ -518,12 +450,12 @@ export function PanelEditarAristaMST({
   }
 
   return <section className="grupo-control grupo-recorrer" aria-label="Añadir arista ponderada">
-    <p className="rotulo">AÑADIR ARISTA</p>
     <form className="fila-control fila-arista" onSubmit={enviar} noValidate>
       <select aria-label="Vértice origen" value={origenValido || ''} disabled={vertices.length < 2}
         onChange={evento => { fijarOrigen(Number(evento.target.value)); alLimpiarError(); }}>
         {vertices.map(v => <option key={v.id} value={v.id}>{v.etiqueta}</option>)}
       </select>
+      <span className="separador-arista" aria-hidden="true">→</span>
       <select aria-label="Vértice destino" value={destinoValido || ''} disabled={vertices.length < 2}
         onChange={evento => { fijarDestino(Number(evento.target.value)); alLimpiarError(); }}>
         {vertices.map(v => <option key={v.id} value={v.id}>{v.etiqueta}</option>)}
@@ -535,11 +467,6 @@ export function PanelEditarAristaMST({
         disabled={vertices.length < 2} />
       <button type="submit" disabled={vertices.length < 2}>+ Arista</button>
     </form>
-    <div className="fila-secundaria">
-      {errorArista
-        ? <span id="error-arista" className="error" role="alert">{errorArista}</span>
-        : <span className="ayuda-mst">Peso entero entre 1 y 99</span>}
-    </div>
   </section>;
 }
 
@@ -575,7 +502,7 @@ export function BannerPrediccion({
   alContinuar: () => void;
 }) {
   const resultado = evaluacion ? (evaluacion.correcta ? 'correcto' : 'incorrecto') : 'pendiente';
-  const etiquetaEstado = evaluacion ? (evaluacion.correcta ? '✓ Acierto' : '✕ Error') : 'MODO PREDECIR';
+  const etiquetaEstado = evaluacion ? (evaluacion.correcta ? 'Correcto' : 'Incorrecto') : 'Predecir';
 
   let pregunta: string;
   if (decision.clase === 'rotacion') {

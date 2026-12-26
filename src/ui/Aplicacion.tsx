@@ -235,7 +235,7 @@ export function Aplicacion() {
   const esArbolB = idActual === 'arbolB';
   const esMST = idActual === 'prim' || idActual === 'kruskal';
   const esBinario = !esArbolB && !esMST;
-  const soportaPredecir = esBinario || idActual === 'kruskal';
+  const soportaPredecir = esBinario || esMST;
   const algoritmoMST: AlgoritmoMST | undefined = esMST ? idActual : undefined;
   const estadoMST = algoritmoMST ? estadosMST[algoritmoMST] : undefined;
 
@@ -696,7 +696,7 @@ export function Aplicacion() {
             disabled={!soportaPredecir}
             title={soportaPredecir
               ? 'Pausa automáticamente en puntos de decisión para predecir el siguiente paso'
-              : 'Disponible en los módulos ABB, AVL y Kruskal'}
+              : 'Disponible en los módulos ABB, AVL, Prim y Kruskal'}
           >
             <Icono>
               <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z" />

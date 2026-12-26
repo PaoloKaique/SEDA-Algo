@@ -176,7 +176,67 @@ describe('Modo Predecir: detección y evaluación de puntos de decisión', () =>
     expect(pasosVacio.every((_, i) => detectarPuntoDecision(pasosVacio, i) === null)).toBe(true);
   });
 
-  it('no dispara puntos de decisión en recorridos, Árbol B ni Prim y conserva intactos los estados del historial', () => {
+  it('detecta y evalúa aristas aceptadas y descartadas en Prim con orientación correcta', () => {
+    const grafo = grafosEjemploMST[0].grafo;
+    const { pasos } = ejecutarPrim(grafo, grafo.vertices[0].id);
+
+    const detectados = pasos
+      .map((p, i) => ({ paso: p, indice: i, decision: detectarPuntoDecision(pasos, i) }))
+      .filter(x => x.decision !== null);
+
+    expect(detectados.length).toBeGreaterThan(0);
+    expect(detectados.every(x => x.paso.tipo === 'desencolar')).toBe(true);
+    expect(detectados.every(x => x.decision?.clase === 'aristaPrim')).toBe(true);
+
+    const noDesencolar = pasos
+      .map((p, i) => ({ tipo: p.tipo, decision: detectarPuntoDecision(pasos, i) }))
+      .filter(x => x.tipo !== 'desencolar');
+    expect(noDesencolar.every(x => x.decision === null)).toBe(true);
+
+    // En Red básica desde A, la arista [2, 3, 3] (B-C) se explora desde C hacia B.
+    const aristaCB = detectados.find(
+      x => x.decision?.clase === 'aristaPrim' && x.decision.idArista === '2-3',
+    );
+    expect(aristaCB?.decision?.clase).toBe('aristaPrim');
+    if (aristaCB?.decision?.clase === 'aristaPrim') {
+      expect(aristaCB.decision.origen).toBe('C');
+      expect(aristaCB.decision.destino).toBe('B');
+      expect(aristaCB.decision.peso).toBe(3);
+      expect(aristaCB.decision.correcto).toBe('aceptar');
+      expect(aristaCB.decision.visitadosMST).toEqual(['A', 'C', 'D']);
+
+      const ok = evaluarPrediccion(aristaCB.decision, { clase: 'aristaPrim', decision: 'aceptar' });
+      expect(ok.correcta).toBe(true);
+      expect(ok.explicacion).toContain('B aún no pertenece al MST');
+      const err = evaluarPrediccion(aristaCB.decision, { clase: 'aristaPrim', decision: 'descartar' });
+      expect(err.correcta).toBe(false);
+      expect(err.explicacion).toContain('debe aceptarse');
+    }
+
+    const descartada = detectados.find(x => x.decision?.clase === 'aristaPrim' && x.decision.correcto === 'descartar');
+    expect(descartada).toBeDefined();
+    if (descartada?.decision?.clase === 'aristaPrim') {
+      expect(descartada.decision.visitadosMST).toContain(descartada.decision.destino);
+      const ok = evaluarPrediccion(descartada.decision, { clase: 'aristaPrim', decision: 'descartar' });
+      expect(ok.correcta).toBe(true);
+      expect(ok.explicacion).toContain('ya pertenece al MST');
+      expect(ok.explicacion).toContain('ciclo');
+      const err = evaluarPrediccion(descartada.decision, { clase: 'aristaPrim', decision: 'aceptar' });
+      expect(err.correcta).toBe(false);
+      expect(err.explicacion).toContain('debe descartarse');
+    }
+
+    const pasosVacio = ejecutarPrim({ vertices: [], aristas: [] }).pasos;
+    expect(pasosVacio.every((_, i) => detectarPuntoDecision(pasosVacio, i) === null)).toBe(true);
+
+    const pasosUnVertice = ejecutarPrim({
+      vertices: [{ id: 1, etiqueta: 'A', x: 0, y: 0 }],
+      aristas: [],
+    }, 1).pasos;
+    expect(pasosUnVertice.every((_, i) => detectarPuntoDecision(pasosUnVertice, i) === null)).toBe(true);
+  });
+
+  it('no dispara puntos de decisión en recorridos ni Árbol B y conserva intactos los estados del historial', () => {
     const estado = construirABB([40, 20, 60, 10, 30]);
     const arbolOriginal = estado.arbol;
     const pasosRecorrido = recorrer(arbolOriginal, 'inorden');
@@ -187,7 +247,14 @@ describe('Modo Predecir: detección y evaluación de puntos de decisión', () =>
 
     const grafo = grafosEjemploMST[0].grafo;
     const pasosPrim = ejecutarPrim(grafo, grafo.vertices[0].id).pasos;
-    expect(pasosPrim.every((_, i) => detectarPuntoDecision(pasosPrim, i) === null)).toBe(true);
+    const refsPrim = pasosPrim.map(p => p.arbol);
+    pasosPrim.forEach((_, i) => {
+      const d = detectarPuntoDecision(pasosPrim, i);
+      if (d?.clase === 'aristaPrim') {
+        evaluarPrediccion(d, { clase: 'aristaPrim', decision: d.correcto });
+      }
+    });
+    expect(pasosPrim.map(p => p.arbol)).toEqual(refsPrim);
 
     const pasosKruskal = ejecutarKruskal(grafo).pasos;
     const refsKruskal = pasosKruskal.map(p => p.arbol);

@@ -247,7 +247,7 @@ button.principal:not(:disabled):hover { background: var(--acento-hover); border-
 .nodo-svg[data-candidato="true"]:hover circle { fill: var(--visitado); stroke-width: 3; stroke-dasharray: none; }
 
 .banner-predecir { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: min(560px, calc(100% - 24px)); padding: 9px 12px; border: 1px solid var(--acento); border-radius: 12px; background: var(--cristal); backdrop-filter: blur(10px); box-shadow: var(--sombra-panel); display: flex; flex-direction: column; gap: 7px; cursor: default; }
-.banner-predecir[data-clase="aristaKruskal"] { left: auto; right: 10px; transform: none; max-width: min(440px, calc(100% - 256px)); }
+.banner-predecir:is([data-clase="aristaKruskal"], [data-clase="aristaPrim"]) { left: auto; right: 10px; transform: none; max-width: min(440px, calc(100% - 256px)); }
 .banner-predecir[data-resultado="correcto"] { border-color: var(--exito); background: var(--fondo-exito); }
 .banner-predecir[data-resultado="incorrecto"] { border-color: var(--peligro); background: var(--fondo-peligro); }
 .banner-predecir__cabecera { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }

@@ -588,6 +588,8 @@ export function BannerPrediccion({
     pregunta = `¿Qué rotación necesita el nodo ${decision.valorNodo} (FE = ${feTexto})?`;
   } else if (decision.clase === 'aristaKruskal') {
     pregunta = `Evaluando ${decision.origen} − ${decision.destino} (peso ${decision.peso}): ¿se acepta en el MST o se descarta por ciclo?`;
+  } else if (decision.clase === 'aristaPrim') {
+    pregunta = `Extraída ${decision.origen} − ${decision.destino} (peso ${decision.peso}): ¿se acepta en el MST o se descarta por ciclo?`;
   } else {
     const tieneHijos = decision.hijoIzqId !== undefined || decision.hijoDerId !== undefined;
     const sujeto = decision.valorBuscado !== null
@@ -644,7 +646,34 @@ export function BannerPrediccion({
                   </button>
                 );
               })
-            : ([
+            : decision.clase === 'aristaPrim'
+              ? ([
+                  {
+                    id: 'aceptar' as const,
+                    etiqueta: `✓ Aceptar (conectar ${decision.destino})`,
+                    titulo: `Añadir ${decision.origen} − ${decision.destino} al MST`,
+                  },
+                  {
+                    id: 'descartar' as const,
+                    etiqueta: `✕ Descartar (${decision.destino} ya visitado)`,
+                    titulo: `Descartar ${decision.origen} − ${decision.destino} porque ${decision.destino} ya pertenece al MST`,
+                  },
+                ]).map(opcion => {
+                  const elegida = respuesta?.clase === 'aristaPrim' && respuesta.decision === opcion.id;
+                  return (
+                    <button
+                      key={opcion.id}
+                      type="button"
+                      title={opcion.titulo}
+                      disabled={evaluacion !== null}
+                      data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.id, elegida)}
+                      onClick={() => alResponder({ clase: 'aristaPrim', decision: opcion.id })}
+                    >
+                      {opcion.etiqueta}
+                    </button>
+                  );
+                })
+              : ([
                 { direccion: 'izq' as const, etiqueta: `← Izquierda (${decision.hijoIzqValor ?? 'vacío'})` },
                 { direccion: 'der' as const, etiqueta: `Derecha (${decision.hijoDerValor ?? 'vacío'}) →` },
               ]).map(opcion => {

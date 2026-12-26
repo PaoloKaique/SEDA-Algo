@@ -154,17 +154,22 @@ const NodoSVG = memo(function NodoSVG({ id, valor, estado, fe, candidato, alEleg
   </g>;
 });
 
-const NodoBSVG = memo(function NodoBSVG({ id, claves, estado, celdaActiva, celdaMediana, guardar }: {
+const NodoBSVG = memo(function NodoBSVG({ id, claves, estado, celdaActiva, celdaMediana, candidato, alElegir, guardar }: {
   id: number; claves: readonly number[]; estado: string;
   celdaActiva?: number; celdaMediana?: number;
+  candidato?: boolean; alElegir?: (id: number) => void;
   guardar: (id: number, elemento: SVGGElement | null) => void;
 }) {
   const ref = useCallback((elemento: SVGGElement | null) => guardar(id, elemento), [guardar, id]);
+  const interactivo = Boolean(candidato && alElegir);
   const ancho = anchoNodoB(claves.length);
   const xInicio = -ancho / 2;
   const yInicio = -ALTO_NODO_B / 2;
   return <g ref={ref} className="nodo-svg nodo-b" data-nodo-id={id} data-estado={estado}
-    data-celda-activa={celdaActiva !== undefined ? 'true' : undefined}>
+    data-celda-activa={celdaActiva !== undefined ? 'true' : undefined}
+    data-candidato={interactivo ? 'true' : undefined}
+    onPointerDown={interactivo ? evento => evento.stopPropagation() : undefined}
+    onClick={interactivo ? () => alElegir?.(id) : undefined}>
     <rect className="caja-b" x={xInicio} y={yInicio} width={ancho} height={ALTO_NODO_B} rx={8} />
     {claves.map((clave, i) => {
       const cx = xInicio + i * ANCHO_CELDA_B;
@@ -277,12 +282,12 @@ function inclinar(raiz: Nodo | undefined, posiciones: ReturnType<typeof calcular
 
 export const Pizarra = memo(function Pizarra({
   arbol, titulo, avl, orden, algoritmoMST, costoMST, comparaciones, resaltados = sinMarcas, velocidad, alCargar, overlay,
-  candidatoIzq, candidatoDer, alElegirNodo,
+  candidatoIzq, candidatoDer, candidatosB, alElegirNodo,
 }: {
   arbol: ArbolVisual; titulo: string; avl: boolean; orden?: OrdenArbolB;
   algoritmoMST?: AlgoritmoMST; costoMST?: number; comparaciones?: number;
   resaltados?: Resaltados; velocidad: number; alCargar: () => void; overlay?: ReactNode;
-  candidatoIzq?: number; candidatoDer?: number; alElegirNodo?: (id: number) => void;
+  candidatoIzq?: number; candidatoDer?: number; candidatosB?: readonly number[]; alElegirNodo?: (id: number) => void;
 }) {
   const escena = useMemo(() => dibujar(arbol), [arbol]);
   const modoB = orden !== undefined || escena.esB;
@@ -664,10 +669,15 @@ export const Pizarra = memo(function Pizarra({
               ? escena.vertices.map(({ id, etiqueta }) => <VerticeSVG key={id} id={id} etiqueta={etiqueta}
                   guardar={guardarNodo} estado={estadoNodo(id, resaltados, visitados, emitidos)} />)
               : escena.esB
-                ? escena.nodosB.map(({ id, claves }) => <NodoBSVG key={id} id={id} claves={claves} guardar={guardarNodo}
-                    celdaActiva={resaltados.claveActiva?.[0] === id ? resaltados.claveActiva[1] : undefined}
-                    celdaMediana={resaltados.claveMediana?.[0] === id ? resaltados.claveMediana[1] : undefined}
-                    estado={estadoNodo(id, resaltados, visitados, emitidos)} />)
+                ? escena.nodosB.map(({ id, claves }) => {
+                    const esCandidato = Boolean(alElegirNodo && candidatosB?.includes(id));
+                    return <NodoBSVG key={id} id={id} claves={claves} guardar={guardarNodo}
+                      celdaActiva={resaltados.claveActiva?.[0] === id ? resaltados.claveActiva[1] : undefined}
+                      celdaMediana={resaltados.claveMediana?.[0] === id ? resaltados.claveMediana[1] : undefined}
+                      candidato={esCandidato}
+                      alElegir={esCandidato ? alElegirNodo : undefined}
+                      estado={estadoNodo(id, resaltados, visitados, emitidos)} />;
+                  })
                 : escena.nodosBinarios.map(({ id, valor, factorEquilibrio }) => {
                     const esCandidato = Boolean(alElegirNodo && (id === candidatoIzq || id === candidatoDer));
                     return <NodoSVG key={id} id={id} valor={valor} guardar={guardarNodo}

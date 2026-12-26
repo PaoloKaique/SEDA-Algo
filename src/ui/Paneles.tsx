@@ -590,6 +590,13 @@ export function BannerPrediccion({
     pregunta = `Evaluando ${decision.origen} − ${decision.destino} (peso ${decision.peso}): ¿se acepta en el MST o se descarta por ciclo?`;
   } else if (decision.clase === 'aristaPrim') {
     pregunta = `Extraída ${decision.origen} − ${decision.destino} (peso ${decision.peso}): ¿se acepta en el MST o se descarta por ciclo?`;
+  } else if (decision.clase === 'descensoB') {
+    const sujeto = decision.valorBuscado !== null
+      ? `Buscando ${decision.valorBuscado} en [${decision.clavesNodo.join(', ')}]`
+      : `En el nodo [${decision.clavesNodo.join(', ')}]`;
+    pregunta = `${sujeto}: haz clic en el subárbol hijo al que bajará o elige:`;
+  } else if (decision.clase === 'divisionB') {
+    pregunta = `Desbordamiento en [${decision.claves.join(', ')}] (${decision.claves.length} claves): ¿qué clave mediana sube ${decision.esRaiz ? 'como nueva raíz' : 'al padre'} al dividir?`;
   } else {
     const tieneHijos = decision.hijoIzqId !== undefined || decision.hijoDerId !== undefined;
     const sujeto = decision.valorBuscado !== null
@@ -673,7 +680,39 @@ export function BannerPrediccion({
                     </button>
                   );
                 })
-              : ([
+              : decision.clase === 'descensoB'
+                ? decision.hijos.map(opcion => {
+                    const elegida = respuesta?.clase === 'descensoB' && respuesta.indiceHijo === opcion.indice;
+                    return (
+                      <button
+                        key={opcion.nodoId}
+                        type="button"
+                        title={`Subárbol hijo #${opcion.indice + 1}: [${opcion.claves.join(', ')}]`}
+                        disabled={evaluacion !== null}
+                        data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.indice, elegida)}
+                        onClick={() => alResponder({ clase: 'descensoB', indiceHijo: opcion.indice })}
+                      >
+                        {opcion.rango} · [{opcion.claves.join(', ')}]
+                      </button>
+                    );
+                  })
+                : decision.clase === 'divisionB'
+                  ? decision.claves.map(clave => {
+                      const elegida = respuesta?.clase === 'divisionB' && respuesta.claveMediana === clave;
+                      return (
+                        <button
+                          key={clave}
+                          type="button"
+                          title={`Promover la clave ${clave} al dividir el nodo`}
+                          disabled={evaluacion !== null}
+                          data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === clave, elegida)}
+                          onClick={() => alResponder({ clase: 'divisionB', claveMediana: clave })}
+                        >
+                          ↑ {clave}
+                        </button>
+                      );
+                    })
+                  : ([
                 { direccion: 'izq' as const, etiqueta: `← Izquierda (${decision.hijoIzqValor ?? 'vacío'})` },
                 { direccion: 'der' as const, etiqueta: `Derecha (${decision.hijoDerValor ?? 'vacío'}) →` },
               ]).map(opcion => {

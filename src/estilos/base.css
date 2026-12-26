@@ -245,6 +245,8 @@ button.principal:not(:disabled):hover { background: var(--acento-hover); border-
 .nodo-svg[data-candidato="true"] { pointer-events: auto; cursor: pointer; }
 .nodo-svg[data-candidato="true"] circle { stroke: var(--acento); stroke-width: 2.4; stroke-dasharray: 4 3; }
 .nodo-svg[data-candidato="true"]:hover circle { fill: var(--visitado); stroke-width: 3; stroke-dasharray: none; }
+.nodo-b[data-candidato="true"] .caja-b { stroke: var(--acento); stroke-width: 2.4; stroke-dasharray: 4 3; }
+.nodo-b[data-candidato="true"]:hover .caja-b { fill: var(--visitado); stroke-width: 3; stroke-dasharray: none; }
 
 .banner-predecir { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 6; width: max-content; max-width: min(560px, calc(100% - 24px)); padding: 9px 12px; border: 1px solid var(--acento); border-radius: 12px; background: var(--cristal); backdrop-filter: blur(10px); box-shadow: var(--sombra-panel); display: flex; flex-direction: column; gap: 7px; cursor: default; }
 .banner-predecir:is([data-clase="aristaKruskal"], [data-clase="aristaPrim"]) { left: auto; right: 10px; transform: none; max-width: min(440px, calc(100% - 256px)); }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { buscarABB, crearABB, eliminarABB, insertarABB, type EstadoABB, type ResultadoABB } from '../motores/abb';
 import type { EstadoArbolB, moduloArbolB as ModuloArbolBTipo } from '../motores/arbolB';
 import { codigoABB } from '../motores/codigo/abb';
@@ -234,8 +234,6 @@ export function Aplicacion() {
   });
   const esArbolB = idActual === 'arbolB';
   const esMST = idActual === 'prim' || idActual === 'kruskal';
-  const esBinario = !esArbolB && !esMST;
-  const soportaPredecir = esBinario || esMST;
   const algoritmoMST: AlgoritmoMST | undefined = esMST ? idActual : undefined;
   const estadoMST = algoritmoMST ? estadosMST[algoritmoMST] : undefined;
 
@@ -252,10 +250,10 @@ export function Aplicacion() {
   }>(() => ({ pasos: [], indices: new Set() }));
 
   const debePausar = useCallback((pasos: readonly PasoConLayout<ArbolVisual>[], indice: number) => {
-    if (!modoPredecir || !soportaPredecir) return false;
+    if (!modoPredecir) return false;
     if (resueltos.pasos === pasos && resueltos.indices.has(indice)) return false;
     return detectarPuntoDecision(pasos, indice) !== null;
-  }, [modoPredecir, soportaPredecir, resueltos]);
+  }, [modoPredecir, resueltos]);
 
   const reproductor = useReproductor<PasoConLayout<ArbolVisual>>({ debePausar });
   const paso = reproductor.pasoActual;
@@ -264,7 +262,7 @@ export function Aplicacion() {
     : (estadoMST ? estadoMST.grafo : esArbolB ? estadoB.arbol : estado.arbol);
   const { anterior, siguiente, alternar, avanzarYReanudar } = reproductor;
 
-  const decisionActual = modoPredecir && soportaPredecir
+  const decisionActual = modoPredecir
     ? detectarPuntoDecision(reproductor.pasos, reproductor.indice)
     : null;
   const yaResuelto = resueltos.pasos === reproductor.pasos && resueltos.indices.has(reproductor.indice);
@@ -274,10 +272,16 @@ export function Aplicacion() {
     ? prediccion
     : null;
   const mostrarBannerPredecir = Boolean(decisionActual && (!yaResuelto || prediccionActiva));
+  const candidatosB = useMemo(
+    () => (mostrarBannerPredecir && !prediccionActiva && decisionActual?.clase === 'descensoB'
+      ? decisionActual.hijos.map(hijo => hijo.nodoId)
+      : undefined),
+    [mostrarBannerPredecir, prediccionActiva, decisionActual],
+  );
 
   useEffect(() => {
     fijarPrediccion(null);
-  }, [reproductor.pasos, reproductor.indice, modoPredecir, soportaPredecir]);
+  }, [reproductor.pasos, reproductor.indice, modoPredecir]);
 
   const continuarDespuesDePrediccion = useCallback(() => {
     fijarPrediccion(null);
@@ -312,9 +316,14 @@ export function Aplicacion() {
 
   const alElegirNodoPrediccion = useCallback((id: number) => {
     const decision = decisionRef.current;
-    if (!decision || decision.clase !== 'descenso' || prediccionActivaRef.current) return;
-    const direccion = id === decision.hijoIzqId ? 'izq' : id === decision.hijoDerId ? 'der' : null;
-    if (direccion) responderRef.current({ clase: 'descenso', direccion });
+    if (!decision || prediccionActivaRef.current) return;
+    if (decision.clase === 'descenso') {
+      const direccion = id === decision.hijoIzqId ? 'izq' : id === decision.hijoDerId ? 'der' : null;
+      if (direccion) responderRef.current({ clase: 'descenso', direccion });
+    } else if (decision.clase === 'descensoB') {
+      const opcion = decision.hijos.find(hijo => hijo.nodoId === id);
+      if (opcion) responderRef.current({ clase: 'descensoB', indiceHijo: opcion.indice });
+    }
   }, []);
 
   const alternarReproduccion = useCallback(() => {
@@ -690,13 +699,10 @@ export function Aplicacion() {
           </button>
           <button
             type="button"
-            className={`boton-modo ${modoPredecir && soportaPredecir ? 'principal' : ''}`}
+            className={`boton-modo ${modoPredecir ? 'principal' : ''}`}
             onClick={() => fijarModoPredecir(prev => !prev)}
-            aria-pressed={modoPredecir && soportaPredecir}
-            disabled={!soportaPredecir}
-            title={soportaPredecir
-              ? 'Pausa automáticamente en puntos de decisión para predecir el siguiente paso'
-              : 'Disponible en los módulos ABB, AVL, Prim y Kruskal'}
+            aria-pressed={modoPredecir}
+            title="Pausa automáticamente en puntos de decisión para predecir el siguiente paso"
           >
             <Icono>
               <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z" />
@@ -717,6 +723,7 @@ export function Aplicacion() {
           arbol={arbolActual} resaltados={paso?.resaltados} velocidad={reproductor.velocidad}
           candidatoIzq={mostrarBannerPredecir && !prediccionActiva && decisionActual?.clase === 'descenso' ? decisionActual.hijoIzqId : undefined}
           candidatoDer={mostrarBannerPredecir && !prediccionActiva && decisionActual?.clase === 'descenso' ? decisionActual.hijoDerId : undefined}
+          candidatosB={candidatosB}
           alElegirNodo={alElegirNodoPrediccion}
           alCargar={() => esMST ? seleccionarEjemploMST(grafosEjemploMST[0].id) : esArbolB ? restablecerB('ejemplo') : restablecer('ejemplo')}
           overlay={overlay} />

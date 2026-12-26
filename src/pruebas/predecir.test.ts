@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buscarABB, crearABB, eliminarABB, insertarABB } from '../motores/abb';
-import { cargarEjemploArbolB, insertarArbolB } from '../motores/arbolB';
+import { buscarArbolB, cargarEjemploArbolB, crearArbolB, insertarArbolB } from '../motores/arbolB';
 import { eliminarAVL, insertarAVL } from '../motores/avl';
 import { grafosEjemploMST } from '../motores/ejemplos';
 import { ejecutarKruskal, ejecutarPrim } from '../motores/mst';
@@ -236,14 +236,115 @@ describe('Modo Predecir: detección y evaluación de puntos de decisión', () =>
     expect(pasosUnVertice.every((_, i) => detectarPuntoDecision(pasosUnVertice, i) === null)).toBe(true);
   });
 
-  it('no dispara puntos de decisión en recorridos ni Árbol B y conserva intactos los estados del historial', () => {
+  it('detecta y evalúa descensos multiclave en búsqueda e inserción de Árbol B', () => {
+    const ejemplo = cargarEjemploArbolB(3, 1);
+    const { pasos } = buscarArbolB(ejemplo, 17);
+
+    const descensos = pasos
+      .map((p, i) => ({ paso: p, indice: i, decision: detectarPuntoDecision(pasos, i) }))
+      .filter(x => x.decision !== null);
+
+    expect(descensos.length).toBeGreaterThan(0);
+    expect(descensos.every(x => x.paso.tipo === 'comparar' && x.decision?.clase === 'descensoB')).toBe(true);
+
+    const primero = descensos[0].decision!;
+    expect(primero.clase).toBe('descensoB');
+    if (primero.clase === 'descensoB') {
+      expect(primero.valorBuscado).toBe(17);
+      expect(primero.hijos.length).toBe(primero.clavesNodo.length + 1);
+      expect(primero.hijos[0].rango).toMatch(/^< /);
+      expect(primero.hijos.at(-1)?.rango).toMatch(/^> /);
+
+      const ok = evaluarPrediccion(primero, { clase: 'descensoB', indiceHijo: primero.correcto });
+      expect(ok.correcta).toBe(true);
+      expect(ok.explicacion).toContain('17');
+
+      const equivocado = primero.correcto === 0 ? 1 : 0;
+      const err = evaluarPrediccion(primero, { clase: 'descensoB', indiceHijo: equivocado });
+      expect(err.correcta).toBe(false);
+      expect(err.explicacion).toContain(`hijo #${primero.correcto + 1}`);
+    }
+
+    // Buscar una clave que está en la raíz o en un árbol vacío no dispara descensos.
+    const claveRaiz = ejemplo.arbol!.claves[0];
+    const pasosRaiz = buscarArbolB(ejemplo, claveRaiz).pasos;
+    expect(pasosRaiz.every((_, i) => detectarPuntoDecision(pasosRaiz, i) === null)).toBe(true);
+
+    const pasosVacio = insertarArbolB(crearArbolB(3, 1), 10).pasos;
+    expect(pasosVacio.every((_, i) => detectarPuntoDecision(pasosVacio, i) === null)).toBe(true);
+  });
+
+  it.each([
+    [3, [10, 20], 30, 20, 1],
+    [4, [10, 20, 30], 40, 30, 2],
+    [5, [10, 20, 30, 40], 50, 30, 2],
+  ] as const)('detecta y evalúa división de raíz (Split) en Árbol B orden m = %i', (orden, iniciales, nuevo, medianaEsperada, indiceEsperado) => {
+    const base = iniciales.reduce((acc, v) => insertarArbolB(acc, v).estado, crearArbolB(orden, 1));
+    const { pasos } = insertarArbolB(base, nuevo);
+
+    const divisiones = pasos
+      .map((p, i) => ({ paso: p, decision: detectarPuntoDecision(pasos, i) }))
+      .filter(x => x.decision?.clase === 'divisionB');
+
+    expect(divisiones).toHaveLength(1);
+    expect(divisiones[0].paso.tipo).toBe('insertar');
+    const decision = divisiones[0].decision!;
+    expect(decision.clase).toBe('divisionB');
+    if (decision.clase === 'divisionB') {
+      expect(decision.esRaiz).toBe(true);
+      expect(decision.claves).toHaveLength(orden);
+      expect(decision.indiceCorrecto).toBe(indiceEsperado);
+      expect(decision.correcto).toBe(medianaEsperada);
+
+      const ok = evaluarPrediccion(decision, { clase: 'divisionB', claveMediana: medianaEsperada });
+      expect(ok.correcta).toBe(true);
+      expect(ok.explicacion).toContain('nueva raíz');
+
+      const equivocada = decision.claves.find(c => c !== medianaEsperada)!;
+      const err = evaluarPrediccion(decision, { clase: 'divisionB', claveMediana: equivocada });
+      expect(err.correcta).toBe(false);
+      expect(err.explicacion).toContain(String(medianaEsperada));
+    }
+
+    // No dispara en el propio paso 'desbordar' (evita spoiler con la insignia ↑ sube).
+    expect(pasos.filter((p, i) => p.tipo === 'desbordar' && detectarPuntoDecision(pasos, i) !== null)).toHaveLength(0);
+  });
+
+  it('detecta divisiones en cascada (hoja + nodo interno/raíz) en Árbol B', () => {
+    // Orden 3: insertar [10, 20, 30, 40, 50, 60] luego 70 provoca split de hoja y split de raíz.
+    const base = [10, 20, 30, 40, 50, 60].reduce((acc, v) => insertarArbolB(acc, v).estado, crearArbolB(3, 1));
+    const { pasos } = insertarArbolB(base, 70);
+
+    const divisiones = pasos
+      .map((p, i) => ({ paso: p, decision: detectarPuntoDecision(pasos, i) }))
+      .filter(x => x.decision?.clase === 'divisionB');
+
+    expect(divisiones).toHaveLength(2);
+    expect(divisiones[0].paso.tipo).toBe('insertar');
+    expect(divisiones[1].paso.tipo).toBe('dividir');
+    if (divisiones[0].decision?.clase === 'divisionB' && divisiones[1].decision?.clase === 'divisionB') {
+      expect(divisiones[0].decision.esRaiz).toBe(false);
+      expect(divisiones[1].decision.esRaiz).toBe(true);
+    }
+  });
+
+  it('no dispara puntos de decisión en recorridos y conserva intactos los estados del historial', () => {
     const estado = construirABB([40, 20, 60, 10, 30]);
     const arbolOriginal = estado.arbol;
     const pasosRecorrido = recorrer(arbolOriginal, 'inorden');
     expect(pasosRecorrido.every((_, i) => detectarPuntoDecision(pasosRecorrido, i) === null)).toBe(true);
 
     const pasosB = insertarArbolB(cargarEjemploArbolB(3, 1), 99).pasos;
-    expect(pasosB.every((_, i) => detectarPuntoDecision(pasosB, i) === null)).toBe(true);
+    const refsB = pasosB.map(p => p.arbol);
+    pasosB.forEach((_, i) => {
+      const d = detectarPuntoDecision(pasosB, i);
+      if (d?.clase === 'descensoB') {
+        evaluarPrediccion(d, { clase: 'descensoB', indiceHijo: d.correcto });
+      } else if (d?.clase === 'divisionB') {
+        evaluarPrediccion(d, { clase: 'divisionB', claveMediana: d.correcto });
+      }
+    });
+    expect(pasosB.map(p => p.arbol)).toEqual(refsB);
 
     const grafo = grafosEjemploMST[0].grafo;
     const pasosPrim = ejecutarPrim(grafo, grafo.vertices[0].id).pasos;

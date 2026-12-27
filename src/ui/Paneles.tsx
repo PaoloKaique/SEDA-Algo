@@ -477,6 +477,11 @@ const OPCIONES_ROTACION: readonly { readonly id: TipoRotacionAVL; readonly titul
   { id: 'RL', titulo: 'Rotación doble derecha-izquierda (RL)' },
 ];
 
+const OPCIONES_ARISTA_KRUSKAL: readonly { readonly id: 'aceptar' | 'descartar'; readonly etiqueta: string; readonly titulo: string }[] = [
+  { id: 'aceptar', etiqueta: '✓ Aceptar (MST)', titulo: 'Añadir esta arista al árbol de expansión mínima' },
+  { id: 'descartar', etiqueta: '✕ Descartar (ciclo)', titulo: 'Descartar esta arista porque cierra un ciclo' },
+];
+
 function estadoOpcionPrediccion(
   evaluacion: EvaluacionPrediccion | null,
   esCorrecta: boolean,
@@ -508,6 +513,17 @@ export function BannerPrediccion({
   if (decision.clase === 'rotacion') {
     const feTexto = decision.fe > 0 ? `+${decision.fe}` : decision.fe < 0 ? `−${Math.abs(decision.fe)}` : '0';
     pregunta = `¿Qué rotación necesita el nodo ${decision.valorNodo} (FE = ${feTexto})?`;
+  } else if (decision.clase === 'aristaKruskal') {
+    pregunta = `Evaluando ${decision.origen} − ${decision.destino} (peso ${decision.peso}): ¿se acepta en el MST o se descarta por ciclo?`;
+  } else if (decision.clase === 'aristaPrim') {
+    pregunta = `Extraída ${decision.origen} − ${decision.destino} (peso ${decision.peso}): ¿se acepta en el MST o se descarta por ciclo?`;
+  } else if (decision.clase === 'descensoB') {
+    const sujeto = decision.valorBuscado !== null
+      ? `Buscando ${decision.valorBuscado} en [${decision.clavesNodo.join(', ')}]`
+      : `En el nodo [${decision.clavesNodo.join(', ')}]`;
+    pregunta = `${sujeto}: haz clic en el subárbol hijo al que bajará o elige:`;
+  } else if (decision.clase === 'divisionB') {
+    pregunta = `Desbordamiento en [${decision.claves.join(', ')}] (${decision.claves.length} claves): ¿qué clave mediana sube ${decision.esRaiz ? 'como nueva raíz' : 'al padre'} al dividir?`;
   } else {
     const tieneHijos = decision.hijoIzqId !== undefined || decision.hijoDerId !== undefined;
     const sujeto = decision.valorBuscado !== null
@@ -524,6 +540,7 @@ export function BannerPrediccion({
       role="region"
       aria-label="Modo Predecir"
       data-resultado={resultado}
+      data-clase={decision.clase}
       onPointerDown={evento => evento.stopPropagation()}
     >
       <div className="banner-predecir__cabecera">
@@ -547,23 +564,98 @@ export function BannerPrediccion({
                 </button>
               );
             })
-          : ([
-              { direccion: 'izq' as const, etiqueta: `← Izquierda (${decision.hijoIzqValor ?? 'vacío'})` },
-              { direccion: 'der' as const, etiqueta: `Derecha (${decision.hijoDerValor ?? 'vacío'}) →` },
-            ]).map(opcion => {
-              const elegida = respuesta?.clase === 'descenso' && respuesta.direccion === opcion.direccion;
-              return (
-                <button
-                  key={opcion.direccion}
-                  type="button"
-                  disabled={evaluacion !== null}
-                  data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.direccion, elegida)}
-                  onClick={() => alResponder({ clase: 'descenso', direccion: opcion.direccion })}
-                >
-                  {opcion.etiqueta}
-                </button>
-              );
-            })}
+          : decision.clase === 'aristaKruskal'
+            ? OPCIONES_ARISTA_KRUSKAL.map(opcion => {
+                const elegida = respuesta?.clase === 'aristaKruskal' && respuesta.decision === opcion.id;
+                return (
+                  <button
+                    key={opcion.id}
+                    type="button"
+                    title={opcion.titulo}
+                    disabled={evaluacion !== null}
+                    data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.id, elegida)}
+                    onClick={() => alResponder({ clase: 'aristaKruskal', decision: opcion.id })}
+                  >
+                    {opcion.etiqueta}
+                  </button>
+                );
+              })
+            : decision.clase === 'aristaPrim'
+              ? ([
+                  {
+                    id: 'aceptar' as const,
+                    etiqueta: `✓ Aceptar (conectar ${decision.destino})`,
+                    titulo: `Añadir ${decision.origen} − ${decision.destino} al MST`,
+                  },
+                  {
+                    id: 'descartar' as const,
+                    etiqueta: `✕ Descartar (${decision.destino} ya visitado)`,
+                    titulo: `Descartar ${decision.origen} − ${decision.destino} porque ${decision.destino} ya pertenece al MST`,
+                  },
+                ]).map(opcion => {
+                  const elegida = respuesta?.clase === 'aristaPrim' && respuesta.decision === opcion.id;
+                  return (
+                    <button
+                      key={opcion.id}
+                      type="button"
+                      title={opcion.titulo}
+                      disabled={evaluacion !== null}
+                      data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.id, elegida)}
+                      onClick={() => alResponder({ clase: 'aristaPrim', decision: opcion.id })}
+                    >
+                      {opcion.etiqueta}
+                    </button>
+                  );
+                })
+              : decision.clase === 'descensoB'
+                ? decision.hijos.map(opcion => {
+                    const elegida = respuesta?.clase === 'descensoB' && respuesta.indiceHijo === opcion.indice;
+                    return (
+                      <button
+                        key={opcion.nodoId}
+                        type="button"
+                        title={`Subárbol hijo #${opcion.indice + 1}: [${opcion.claves.join(', ')}]`}
+                        disabled={evaluacion !== null}
+                        data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.indice, elegida)}
+                        onClick={() => alResponder({ clase: 'descensoB', indiceHijo: opcion.indice })}
+                      >
+                        {opcion.rango} · [{opcion.claves.join(', ')}]
+                      </button>
+                    );
+                  })
+                : decision.clase === 'divisionB'
+                  ? decision.claves.map(clave => {
+                      const elegida = respuesta?.clase === 'divisionB' && respuesta.claveMediana === clave;
+                      return (
+                        <button
+                          key={clave}
+                          type="button"
+                          title={`Promover la clave ${clave} al dividir el nodo`}
+                          disabled={evaluacion !== null}
+                          data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === clave, elegida)}
+                          onClick={() => alResponder({ clase: 'divisionB', claveMediana: clave })}
+                        >
+                          ↑ {clave}
+                        </button>
+                      );
+                    })
+                  : ([
+                { direccion: 'izq' as const, etiqueta: `← Izquierda (${decision.hijoIzqValor ?? 'vacío'})` },
+                { direccion: 'der' as const, etiqueta: `Derecha (${decision.hijoDerValor ?? 'vacío'}) →` },
+              ]).map(opcion => {
+                const elegida = respuesta?.clase === 'descenso' && respuesta.direccion === opcion.direccion;
+                return (
+                  <button
+                    key={opcion.direccion}
+                    type="button"
+                    disabled={evaluacion !== null}
+                    data-estado-opcion={estadoOpcionPrediccion(evaluacion, decision.correcto === opcion.direccion, elegida)}
+                    onClick={() => alResponder({ clase: 'descenso', direccion: opcion.direccion })}
+                  >
+                    {opcion.etiqueta}
+                  </button>
+                );
+              })}
       </div>
       {evaluacion && (
         <div className="banner-predecir__pie">

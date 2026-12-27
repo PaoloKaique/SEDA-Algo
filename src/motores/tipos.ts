@@ -84,6 +84,14 @@ export interface Visita {
 
 export type TipoRotacionAVL = 'LL' | 'RR' | 'LR' | 'RL';
 export type DireccionDescenso = 'izq' | 'der';
+export type DecisionAristaMST = 'aceptar' | 'descartar';
+
+export interface OpcionHijoB {
+  readonly indice: number;
+  readonly nodoId: number;
+  readonly claves: readonly number[];
+  readonly rango: string;
+}
 
 export type PuntoDecision =
   | {
@@ -107,11 +115,50 @@ export type PuntoDecision =
       readonly valorHijoPesado?: number;
       readonly ladoPesado: DireccionDescenso;
       readonly correcto: TipoRotacionAVL;
+    }
+  | {
+      readonly clase: 'aristaKruskal';
+      readonly idArista: string;
+      readonly origen: string;
+      readonly destino: string;
+      readonly peso: number;
+      readonly conjuntoOrigen?: readonly string[];
+      readonly conjuntoDestino?: readonly string[];
+      readonly correcto: DecisionAristaMST;
+    }
+  | {
+      readonly clase: 'aristaPrim';
+      readonly idArista: string;
+      readonly origen: string;
+      readonly destino: string;
+      readonly peso: number;
+      readonly visitadosMST: readonly string[];
+      readonly correcto: DecisionAristaMST;
+    }
+  | {
+      readonly clase: 'descensoB';
+      readonly nodoId: number;
+      readonly clavesNodo: readonly number[];
+      readonly valorBuscado: number | null;
+      readonly hijos: readonly OpcionHijoB[];
+      readonly correcto: number;
+    }
+  | {
+      readonly clase: 'divisionB';
+      readonly nodoId: number;
+      readonly claves: readonly number[];
+      readonly indiceCorrecto: number;
+      readonly correcto: number;
+      readonly esRaiz: boolean;
     };
 
 export type RespuestaPrediccion =
   | { readonly clase: 'descenso'; readonly direccion: DireccionDescenso }
-  | { readonly clase: 'rotacion'; readonly rotacion: TipoRotacionAVL };
+  | { readonly clase: 'rotacion'; readonly rotacion: TipoRotacionAVL }
+  | { readonly clase: 'aristaKruskal'; readonly decision: DecisionAristaMST }
+  | { readonly clase: 'aristaPrim'; readonly decision: DecisionAristaMST }
+  | { readonly clase: 'descensoB'; readonly indiceHijo: number }
+  | { readonly clase: 'divisionB'; readonly claveMediana: number };
 
 export interface EvaluacionPrediccion {
   readonly correcta: boolean;
@@ -158,7 +205,7 @@ export interface Paso<TArbol extends ArbolVisual = Arbol> {
   readonly salida?: readonly number[];
   readonly auxiliarMST?: EstadoAuxiliarMST;
   readonly tipo: TipoPaso;
-  readonly puntoDecision?: 'descenso' | 'rotacion';
+  readonly puntoDecision?: 'descenso' | 'rotacion' | 'aristaKruskal' | 'aristaPrim' | 'descensoB' | 'divisionB';
 }
 
 export type PasoB = Paso<ArbolB>;
@@ -168,6 +215,22 @@ function buscarNodoBinario(arbol: Arbol, id: number): Nodo | null {
   if (!arbol) return null;
   if (arbol.id === id) return arbol;
   return buscarNodoBinario(arbol.izq, id) ?? buscarNodoBinario(arbol.der, id);
+}
+
+function buscarNodoB(arbol: ArbolB, id: number): NodoB | null {
+  if (!arbol) return null;
+  if (arbol.id === id) return arbol;
+  for (const hijo of arbol.hijos) {
+    const encontrado = buscarNodoB(hijo, id);
+    if (encontrado) return encontrado;
+  }
+  return null;
+}
+
+function describirRangoB(claves: readonly number[], indice: number): string {
+  if (indice === 0) return `< ${claves[0]}`;
+  if (indice === claves.length) return `> ${claves[claves.length - 1]}`;
+  return `${claves[indice - 1]}–${claves[indice]}`;
 }
 
 function extraerValorBuscado(mensaje: string): number | null {
@@ -190,12 +253,122 @@ const DESCRIPCION_ROTACION: Readonly<Record<TipoRotacionAVL, string>> = {
   RL: 'rotación doble RL (derecha y luego izquierda)',
 };
 
-/** Detecta si el paso actual representa un punto de decisión pedagógico en ABB/AVL. */
+/** Detecta si el paso actual representa un punto de decisión pedagógico en ABB, AVL, Árbol B, Prim o Kruskal. */
 export function detectarPuntoDecision(pasos: readonly Paso<ArbolVisual>[], indice: number): PuntoDecision | null {
   if (indice < 0 || indice + 1 >= pasos.length) return null;
   const actual = pasos[indice];
   const siguiente = pasos[indice + 1];
-  if (!actual.arbol || esGrafo(actual.arbol) || esNodoB(actual.arbol)) return null;
+  if (!actual.arbol) return null;
+
+  if (esNodoB(actual.arbol)) {
+    if (actual.tipo === 'comparar' && siguiente.tipo === 'descender') {
+      const nodo = actual.resaltados.activo !== undefined ? buscarNodoB(actual.arbol, actual.resaltados.activo) : null;
+      if (!nodo || nodo.hijos.length === 0) return null;
+
+      const hijoObjetivoId = siguiente.resaltados.aristaActiva?.[1] ?? siguiente.resaltados.activo;
+      const correcto = nodo.hijos.findIndex(hijo => hijo.id === hijoObjetivoId);
+      if (correcto < 0) return null;
+
+      const hijos: readonly OpcionHijoB[] = Object.freeze(
+        nodo.hijos.map((hijo, idx) => Object.freeze({
+          indice: idx,
+          nodoId: hijo.id,
+          claves: hijo.claves,
+          rango: describirRangoB(nodo.claves, idx),
+        })),
+      );
+
+      return {
+        clase: 'descensoB',
+        nodoId: nodo.id,
+        clavesNodo: nodo.claves,
+        valorBuscado: extraerValorBuscado(actual.mensaje),
+        hijos,
+        correcto,
+      };
+    }
+
+    if ((actual.tipo === 'insertar' || actual.tipo === 'dividir') && siguiente.tipo === 'desbordar') {
+      const nodoId = siguiente.resaltados.desbalanceado;
+      const nodo = nodoId !== undefined ? buscarNodoB(actual.arbol, nodoId) : null;
+      if (!nodo || nodo.claves.length < 3) return null;
+
+      const indiceCorrecto = siguiente.resaltados.claveMediana?.[0] === nodo.id
+        ? siguiente.resaltados.claveMediana[1]
+        : Math.floor(nodo.claves.length / 2);
+      const correcto = siguiente.resaltados.clavePromovida ?? nodo.claves[indiceCorrecto];
+      if (correcto === undefined || !nodo.claves.includes(correcto)) return null;
+
+      return {
+        clase: 'divisionB',
+        nodoId: nodo.id,
+        claves: nodo.claves,
+        indiceCorrecto,
+        correcto,
+        esRaiz: actual.arbol.id === nodo.id,
+      };
+    }
+
+    return null;
+  }
+
+  if (esGrafo(actual.arbol)) {
+    const algoritmo = actual.auxiliarMST?.algoritmo;
+    if (siguiente.tipo !== 'aceptar' && siguiente.tipo !== 'descartar') return null;
+
+    if (algoritmo === 'kruskal' && actual.tipo === 'comparar') {
+      const idArista = actual.resaltados.aristaEnfoque;
+      const arista = idArista ? actual.arbol.aristas.find(a => a.id === idArista) : undefined;
+      if (!arista) return null;
+
+      const origen = actual.arbol.vertices.find(v => v.id === arista.origen)?.etiqueta ?? String(arista.origen);
+      const destino = actual.arbol.vertices.find(v => v.id === arista.destino)?.etiqueta ?? String(arista.destino);
+      const conjuntos = actual.auxiliarMST?.conjuntos;
+      const conjuntoOrigen = conjuntos?.find(grupo => grupo.includes(origen));
+      const conjuntoDestino = conjuntos?.find(grupo => grupo.includes(destino));
+
+      return {
+        clase: 'aristaKruskal',
+        idArista: arista.id,
+        origen,
+        destino,
+        peso: arista.peso,
+        conjuntoOrigen,
+        conjuntoDestino,
+        correcto: siguiente.tipo,
+      };
+    }
+
+    if (algoritmo === 'prim' && actual.tipo === 'desencolar') {
+      const idArista = actual.resaltados.aristaEnfoque;
+      const arista = idArista ? actual.arbol.aristas.find(a => a.id === idArista) : undefined;
+      if (!arista) return null;
+
+      const destinoId = actual.resaltados.activo === arista.origen ? arista.origen : arista.destino;
+      const origenId = destinoId === arista.origen ? arista.destino : arista.origen;
+      const etiquetas = new Map(actual.arbol.vertices.map(v => [v.id, v.etiqueta]));
+      const origen = etiquetas.get(origenId) ?? String(origenId);
+      const destino = etiquetas.get(destinoId) ?? String(destinoId);
+
+      const visitadosSet = new Set<string>();
+      for (let visita = actual.resaltados.emitidos; visita; visita = visita.anterior) {
+        visitadosSet.add(etiquetas.get(visita.id) ?? String(visita.id));
+      }
+      const visitadosMST = Object.freeze([...visitadosSet].sort((a, b) => a.localeCompare(b)));
+
+      return {
+        clase: 'aristaPrim',
+        idArista: arista.id,
+        origen,
+        destino,
+        peso: arista.peso,
+        visitadosMST,
+        correcto: siguiente.tipo,
+      };
+    }
+
+    return null;
+  }
 
   if (actual.tipo === 'comparar' && siguiente.tipo === 'descender') {
     const nodo = actual.resaltados.activo !== undefined ? buscarNodoBinario(actual.arbol, actual.resaltados.activo) : null;
@@ -287,6 +460,93 @@ export function evaluarPrediccion(decision: PuntoDecision, respuesta: RespuestaP
       explicacion: correcta
         ? `¡Correcto! Corresponde bajar por ${direccion}${destino}.`
         : `No exactamente: corresponde bajar por ${direccion}${destino}.`,
+    };
+  }
+
+  if (decision.clase === 'aristaKruskal') {
+    const correcta = respuesta.clase === 'aristaKruskal' && respuesta.decision === decision.correcto;
+    const aristaTexto = `${decision.origen} − ${decision.destino} (peso ${decision.peso})`;
+
+    if (decision.correcto === 'aceptar') {
+      const detalle = decision.conjuntoOrigen && decision.conjuntoDestino
+        ? `{${decision.conjuntoOrigen.join(', ')}} y {${decision.conjuntoDestino.join(', ')}} son conjuntos disjuntos`
+        : `${decision.origen} y ${decision.destino} pertenecen a conjuntos distintos`;
+      return {
+        correcta,
+        explicacion: correcta
+          ? `¡Correcto! ${detalle}, así que ${aristaTexto} no forma ciclo y se acepta en el MST.`
+          : `No exactamente: ${detalle}, así que ${aristaTexto} no forma ciclo y debe aceptarse en el MST.`,
+      };
+    }
+
+    const detalle = decision.conjuntoOrigen
+      ? `${decision.origen} y ${decision.destino} ya están en el mismo conjunto {${decision.conjuntoOrigen.join(', ')}}`
+      : `${decision.origen} y ${decision.destino} ya pertenecen al mismo conjunto`;
+    return {
+      correcta,
+      explicacion: correcta
+        ? `¡Correcto! ${detalle}, por lo que ${aristaTexto} formaría un ciclo y se descarta.`
+        : `No exactamente: ${detalle}, por lo que ${aristaTexto} formaría un ciclo y debe descartarse.`,
+    };
+  }
+
+  if (decision.clase === 'aristaPrim') {
+    const correcta = respuesta.clase === 'aristaPrim' && respuesta.decision === decision.correcto;
+    const aristaTexto = `${decision.origen} − ${decision.destino} (peso ${decision.peso})`;
+    const mstTexto = decision.visitadosMST.length > 0 ? ` {${decision.visitadosMST.join(', ')}}` : '';
+
+    if (decision.correcto === 'aceptar') {
+      return {
+        correcta,
+        explicacion: correcta
+          ? `¡Correcto! El vértice ${decision.destino} aún no pertenece al MST${mstTexto}, así que aceptamos ${aristaTexto} para conectarlo.`
+          : `No exactamente: el vértice ${decision.destino} aún no pertenece al MST${mstTexto}, así que debe aceptarse ${aristaTexto}.`,
+      };
+    }
+
+    return {
+      correcta,
+      explicacion: correcta
+        ? `¡Correcto! El vértice ${decision.destino} ya pertenece al MST${mstTexto}, por lo que ${aristaTexto} formaría un ciclo y se descarta.`
+        : `No exactamente: el vértice ${decision.destino} ya pertenece al MST${mstTexto}, por lo que ${aristaTexto} formaría un ciclo y debe descartarse.`,
+    };
+  }
+
+  if (decision.clase === 'descensoB') {
+    const correcta = respuesta.clase === 'descensoB' && respuesta.indiceHijo === decision.correcto;
+    const opcion = decision.hijos[decision.correcto];
+    const destino = opcion
+      ? `hijo #${decision.correcto + 1} (${opcion.rango}, nodo [${opcion.claves.join(', ')}])`
+      : `hijo #${decision.correcto + 1}`;
+
+    if (decision.valorBuscado !== null && opcion) {
+      return {
+        correcta,
+        explicacion: correcta
+          ? `¡Correcto! Como ${decision.valorBuscado} corresponde al rango ${opcion.rango}, bajamos al ${destino}.`
+          : `No exactamente: ${decision.valorBuscado} corresponde al rango ${opcion.rango}, así que debemos bajar al ${destino}.`,
+      };
+    }
+
+    return {
+      correcta,
+      explicacion: correcta
+        ? `¡Correcto! Corresponde bajar al ${destino}.`
+        : `No exactamente: corresponde bajar al ${destino}.`,
+    };
+  }
+
+  if (decision.clase === 'divisionB') {
+    const correcta = respuesta.clase === 'divisionB' && respuesta.claveMediana === decision.correcto;
+    const izq = decision.claves.slice(0, decision.indiceCorrecto);
+    const der = decision.claves.slice(decision.indiceCorrecto + 1);
+    const destino = decision.esRaiz ? 'como nueva raíz' : 'al padre';
+    const detalle = `en [${decision.claves.join(', ')}] el índice central es ⌊${decision.claves.length}/2⌋ = ${decision.indiceCorrecto}, por lo que sube ${decision.correcto} ${destino} y el nodo se divide en [${izq.join(', ')}] y [${der.join(', ')}]`;
+    return {
+      correcta,
+      explicacion: correcta
+        ? `¡Correcto! ${detalle.charAt(0).toUpperCase()}${detalle.slice(1)}.`
+        : `No exactamente: ${detalle}.`,
     };
   }
 

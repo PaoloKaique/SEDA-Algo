@@ -1504,6 +1504,16 @@ button.principal:not(:disabled):hover {
   stroke-width: 2.8;
   stroke-dasharray: none;
 }
+.nodo-b[data-candidato="true"] .caja-b {
+  stroke: var(--azul-tinta);
+  stroke-width: 2.2;
+  stroke-dasharray: 4 3;
+}
+.nodo-b[data-candidato="true"]:hover .caja-b {
+  fill: var(--fondo-azul);
+  stroke-width: 2.8;
+  stroke-dasharray: none;
+}
 
 .banner-predecir {
   position: absolute;
@@ -1521,6 +1531,13 @@ button.principal:not(:disabled):hover {
   flex-direction: column;
   gap: 8px;
   cursor: default;
+}
+
+.banner-predecir:is([data-clase="aristaKruskal"], [data-clase="aristaPrim"]) {
+  left: auto;
+  right: 12px;
+  transform: none;
+  max-width: min(440px, calc(100% - 268px));
 }
 
 .banner-predecir[data-resultado="correcto"] {

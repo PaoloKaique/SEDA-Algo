@@ -13,6 +13,60 @@ npm.cmd run dev
 
 Abre la dirección que indique la terminal. `npm.cmd` funciona en PowerShell aunque estén deshabilitados los scripts `.ps1`. Si ya instalaste las dependencias, puedes ejecutar directamente `npm.cmd run dev`.
 
+## Ejecutar la versión de prueba (aún no está en `main`)
+
+La rama **`prueba/rediseno-y-predecir`** combina el rediseño editorial suizo (`redesign_tree_visualizer`) con el **Modo Predecir** completo para ABB, AVL, Árbol B, Prim y Kruskal (`feat/modo-predecir-avanzado`). Requiere Node.js 22.12 o superior y Git.
+
+### En Linux (bash / zsh)
+
+Si todavía no tienes el repositorio clonado:
+
+```bash
+git clone https://github.com/PaoloKaique/SEDA-Algo.git
+cd SEDA-Algo
+git checkout prueba/rediseno-y-predecir
+npm ci
+npm run dev
+```
+
+Si ya tienes el repositorio clonado:
+
+```bash
+cd /ruta/a/SEDA-Algo
+git fetch origin
+git checkout prueba/rediseno-y-predecir
+npm ci
+npm run dev
+```
+
+*(Para verificar pruebas y compilación en Linux: `npm test && npm run build`.)*
+
+### En Windows (PowerShell)
+
+Si todavía no tienes el repositorio clonado:
+
+```powershell
+git clone https://github.com/PaoloKaique/SEDA-Algo.git
+cd SEDA-Algo
+git checkout prueba/rediseno-y-predecir
+npm.cmd ci
+npm.cmd run dev
+```
+
+Si ya tienes el repositorio clonado:
+
+```powershell
+cd C:\ruta\a\SEDA-Algo
+git fetch origin
+git checkout prueba/rediseno-y-predecir
+npm.cmd ci
+npm.cmd run dev
+```
+
+*(Para verificar pruebas y compilación en Windows: `npm.cmd test; npm.cmd run build`.)*
+
+Abre la URL que imprima Vite (normalmente `http://localhost:5173`) en una ventana de al menos 1024 píxeles de ancho. Para volver a la rama principal en cualquier momento: `git checkout main`.
+
 ## Probar el simulador
 
 1. Pulsa **Cargar ejemplo** o escribe un entero entre −999 y 999. Usa **Insertar**, **Buscar** y **Eliminar**.

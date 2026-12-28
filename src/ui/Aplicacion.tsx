@@ -18,6 +18,7 @@ import {
 } from './Paneles';
 import { Pizarra, TarjetaAuxiliarMST } from './Pizarra';
 
+type Tema = 'claro' | 'oscuro';
 type Operacion = 'insertar' | 'buscar' | 'eliminar';
 
 type IdModuloBinario = 'abb' | 'avl';
@@ -46,17 +47,55 @@ const acciones: Readonly<Record<Operacion, string>> = {
 
 const codigoVacio: readonly string[] = Object.freeze([]);
 
+function leerTemaInicial(): Tema {
+  try {
+    const guardado = localStorage.getItem('bosquejo-tema');
+    if (guardado === 'claro' || guardado === 'oscuro') return guardado;
+  } catch {
+    // Sin acceso a localStorage; se usa el tema base claro pastel.
+  }
+  return 'claro';
+}
+
+function useTema() {
+  const [tema, fijarTema] = useState<Tema>(leerTemaInicial);
+  useEffect(() => {
+    document.documentElement.dataset.tema = tema;
+  }, [tema]);
+
+  const alternarTema = useCallback(() => {
+    fijarTema(actual => {
+      const siguiente: Tema = actual === 'claro' ? 'oscuro' : 'claro';
+      try {
+        localStorage.setItem('bosquejo-tema', siguiente);
+      } catch {
+        // El tema se conserva en memoria durante la sesión.
+      }
+      return siguiente;
+    });
+  }, []);
+
+  return { tema, alternarTema };
+}
+
 function Icono({ children, className }: { children: ReactNode; className?: string }) {
   return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.6" strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true">{children}</svg>;
+    strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 }
 
 const arbolIcono = <><path d="m10.3 8-4.5 6.5m7.9-6.5 4.5 6.5" /><circle cx="12" cy="6" r="2.5" />
   <circle cx="5" cy="17" r="2.5" /><circle cx="19" cy="17" r="2.5" /></>;
 
-function BarraLateral({ actual, alCambiar }: {
-  actual: IdModulo; alCambiar: (id: IdModulo) => void;
+function IconoTema({ tema }: { tema: Tema }) {
+  return tema === 'claro'
+    ? <path d="M20 15.1A8 8 0 0 1 9 4a8 8 0 1 0 11 11.1Z" />
+    : <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>;
+}
+
+function BarraLateral({ tema, alternarTema, actual, alCambiar }: {
+  tema: Tema; alternarTema: () => void; actual: IdModulo; alCambiar: (id: IdModulo) => void;
 }) {
+  const etiquetaTema = tema === 'claro' ? 'Activar modo oscuro índigo' : 'Activar modo claro pastel';
   return <>
     <div className="carril-lateral">
       <nav className="barra-lateral" aria-label="Módulos del simulador">
@@ -91,6 +130,10 @@ function BarraLateral({ actual, alCambiar }: {
             <Icono><path d="m5 8 14 9M5 8l14-1M5 8v10" /><circle cx="5" cy="8" r="2" /><circle cx="19" cy="7" r="2" /><circle cx="5" cy="18" r="2" /><circle cx="19" cy="17" r="2" /></Icono>
             <span className="modulo__texto">Kruskal</span>
             <span className="modulo__indice" aria-hidden="true">05</span>
+          </button>
+          <button type="button" className="modulo tema" onClick={alternarTema} aria-label={etiquetaTema} title={etiquetaTema}>
+            <Icono><IconoTema tema={tema} /></Icono>
+            <span className="modulo__texto">{tema === 'claro' ? 'Modo oscuro' : 'Modo claro'}</span>
           </button>
         </div>
       </nav>
@@ -180,6 +223,7 @@ async function copiarAlPortapapeles(texto: string): Promise<boolean> {
 }
 
 export function Aplicacion() {
+  const { tema, alternarTema } = useTema();
   const [idActual, fijarIdActual] = useState<IdModulo>('abb');
   const [modulo, fijarModulo] = useState<Modulo>(moduloABB);
   const [moduloB, fijarModuloB] = useState<typeof ModuloArbolBTipo | null>(null);
@@ -647,13 +691,23 @@ export function Aplicacion() {
       <p>Abre Bosquejo en una computadora o amplía la ventana a 1024 píxeles para trabajar con la pizarra completa.</p>
     </section>
     <div className="simulador">
-      <BarraLateral actual={idActual} alCambiar={cambiarModulo} />
+      <BarraLateral tema={tema} alternarTema={alternarTema} actual={idActual} alCambiar={cambiarModulo} />
       <header className="cabecera">
         <div className="cabecera__marca">
           <h1>Bosquejo</h1>
           <span className="cabecera__subtitulo">Cuaderno interactivo de algoritmos</span>
         </div>
         <div className="cabecera__acciones">
+          <button
+            type="button"
+            className="boton-modo boton-tema"
+            onClick={alternarTema}
+            aria-label={tema === 'claro' ? 'Activar modo oscuro índigo' : 'Activar modo claro pastel'}
+            title={tema === 'claro' ? 'Cambiar a modo oscuro índigo' : 'Cambiar a modo claro pastel'}
+          >
+            <Icono><IconoTema tema={tema} /></Icono>
+            <span>{tema === 'claro' ? 'Índigo oscuro' : 'Claro pastel'}</span>
+          </button>
           <button
             type="button"
             className={`boton-modo ${modoClase ? 'principal' : ''}`}
@@ -663,13 +717,13 @@ export function Aplicacion() {
             title={modoClase ? 'Salir de modo clase (F)' : 'Modo clase / proyector (F)'}
           >
             <Icono>
-              <rect x="3" y="4" width="18" height="12" /><path d="M12 16v4m-4 0h8" />
+              <rect x="3" y="4" width="18" height="12" rx="2" /><path d="M12 16v4m-4 0h8" />
             </Icono>
             <span>Modo Clase</span>
           </button>
           <button
             type="button"
-            className={`boton-modo ${modoPredecir ? 'principal' : ''}`}
+            className={`boton-modo boton-predecir ${modoPredecir ? 'principal' : ''}`}
             onClick={() => fijarModoPredecir(prev => !prev)}
             aria-pressed={modoPredecir}
             title="Pausa automáticamente en puntos de decisión para predecir el siguiente paso"

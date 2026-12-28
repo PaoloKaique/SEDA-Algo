@@ -1,43 +1,171 @@
-:root {
+:root,
+:root[data-tema="claro"] {
   color-scheme: light;
 
-  /* Paleta Cuaderno de Ingeniería / Editorial Suizo */
-  --papel: #F5F3EE;
-  --superficie-sec: #EBE8E0;
-  --tinta: #161615;
-  --secundario: #5C5A55;
-  --regla: #D5D1C8;
-  --regla-fuerte: #161615;
+  /* Base: Claro Pastel Suave (subtono lavanda descansado, sin blanco puro) */
+  --papel: #F6F4FC;
+  --superficie-sec: #ECE8F8;
+  --superficie-control: #FFFFFF;
+  --superficie-flotante: rgba(255, 255, 255, 0.9);
+  --tinta: #1F1B33;
+  --secundario: #645C84;
+  --regla: #DDD6F3;
+  --regla-panel: #CFC6EC;
+  --regla-fuerte: #B5A8E0;
 
-  /* Colores semánticos estrictos */
-  --bermellon: #D94826;
-  --fondo-bermellon: #FBECE7;
-  --bosque: #1F6E43;
-  --fondo-bosque: #E4F0E8;
-  --azul-tinta: #1D4ED8;
-  --azul-tinta-hover: #173EA8;
-  --fondo-azul: #E7EEF9;
-  --carmesi: #9E2A2B;
-  --fondo-carmesi: #F7E5E5;
+  /* 1. Lila / Morado claro — Identidad, acciones principales y selección */
+  --lila-solido: #8B5CF6;
+  --lila-hover: #7C3AED;
+  --lila-texto: #6D28D9;
+  --lila-borde: #A78BFA;
+  --fondo-lila: #EAE2FF;
+  --en-lila: #FFFFFF;
 
-  /* Superficies y trazos */
+  /* 2. Celeste — Nodos visitados, línea Python activa y candidatos Predecir */
+  --celeste: #0369A1;
+  --celeste-trazo: #0EA5E9;
+  --fondo-celeste: #E0F2FE;
+
+  /* 3. Naranja — Nodo/arista activa, comparación, rotación y desbalance */
+  --naranja: #C2410C;
+  --naranja-trazo: #F97316;
+  --naranja-solido: #FB923C;
+  --en-naranja: #231003;
+  --fondo-naranja: #FFEDD5;
+  --halo-naranja: rgba(249, 115, 22, 0.24);
+
+  /* 4. Verde limón — Encontrado, recorrido, MST aceptado y acierto */
+  --limon: #365314;
+  --limon-trazo: #84CC16;
+  --limon-solido: #BEF264;
+  --en-limon: #1A2E05;
+  --fondo-limon: #ECFCCB;
+  --halo-limon: rgba(132, 204, 22, 0.26);
+
+  /* Coral suave — Eliminar, ciclo descartado y errores */
+  --carmesi: #BE123C;
+  --carmesi-trazo: #F43F5E;
+  --fondo-carmesi: #FFE4E8;
+
+  /* Alias semánticos compatibles con todos los módulos */
+  --azul-tinta: var(--lila-solido);
+  --azul-tinta-hover: var(--lila-hover);
+  --fondo-azul: var(--fondo-celeste);
+  --bermellon: var(--naranja-trazo);
+  --fondo-bermellon: var(--fondo-naranja);
+  --bosque: var(--limon-trazo);
+  --fondo-bosque: var(--fondo-limon);
+
+  /* Superficies, nodos y lienzo de puntos */
   --fondo: var(--papel);
   --superficie: var(--papel);
   --elevada: var(--superficie-sec);
   --texto: var(--tinta);
-  --en-color: #F5F3EE;
-  --arista: #747169;
-  --cuadricula-fina: rgba(22, 22, 21, 0.045);
-  --cuadricula-mayor: rgba(22, 22, 21, 0.095);
-  --velo: rgba(22, 22, 21, 0.14);
+  --en-color: #FFFFFF;
+  --nodo-fondo: #FFFFFF;
+  --nodo-borde: #9E92CA;
+  --arista: #A398CC;
+  --punto-lienzo: rgba(124, 92, 246, 0.18);
+  --halo-ambiental-1: rgba(167, 139, 250, 0.12);
+  --halo-ambiental-2: rgba(56, 189, 248, 0.1);
+  --velo: rgba(31, 27, 51, 0.2);
+  --sombra-control: 0 1px 2px rgba(45, 34, 92, 0.06);
+  --sombra-flotante: 0 8px 24px rgba(45, 34, 92, 0.1);
+  --sombra-nodo: drop-shadow(0 2px 4px rgba(45, 34, 92, 0.09));
 
-  /* Sintaxis Python sobre papel cálido */
-  --sintaxis-palabra: #1D4ED8;
-  --sintaxis-funcion: #1F6E43;
-  --sintaxis-numero: #6B4F1D;
+  /* Sintaxis Python armónica (Lila + Celeste + Naranja) */
+  --sintaxis-palabra: #7C3AED;
+  --sintaxis-funcion: #0284C7;
+  --sintaxis-numero: #D97706;
 
-  /* Tipografía editorial + ingeniería */
-  --fuente-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  /* Tipografía moderna */
+  --fuente-display: 'Plus Jakarta Sans', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --fuente-serif: var(--fuente-display);
   --fuente-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --fuente-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Radios modernos para controles internos (manteniendo paneles borde a borde) */
+  --radio-control: 8px;
+  --radio-tarjeta: 12px;
+  --radio-pastilla: 999px;
+}
+
+:root[data-tema="oscuro"] {
+  color-scheme: dark;
+
+  /* Base: Índigo Nocturno (suave y profundo) */
+  --papel: #15192B;
+  --superficie-sec: #1C2137;
+  --superficie-control: #232944;
+  --superficie-flotante: rgba(28, 33, 55, 0.9);
+  --tinta: #EEF2FF;
+  --secundario: #98A4CC;
+  --regla: #2B3353;
+  --regla-panel: #30395C;
+  --regla-fuerte: #465282;
+
+  /* 1. Lila / Morado claro luminoso */
+  --lila-solido: #C084FC;
+  --lila-hover: #D8B4FE;
+  --lila-texto: #DFC2FF;
+  --lila-borde: #C084FC;
+  --fondo-lila: rgba(192, 132, 252, 0.17);
+  --en-lila: #161126;
+
+  /* 2. Celeste luminoso */
+  --celeste: #7DD3FC;
+  --celeste-trazo: #38BDF8;
+  --fondo-celeste: rgba(56, 189, 248, 0.16);
+
+  /* 3. Naranja suave */
+  --naranja: #FDBA74;
+  --naranja-trazo: #FB923C;
+  --naranja-solido: #FB923C;
+  --en-naranja: #1F1104;
+  --fondo-naranja: rgba(251, 146, 60, 0.18);
+  --halo-naranja: rgba(251, 146, 60, 0.28);
+
+  /* 4. Verde limón luminoso */
+  --limon: #D9F99D;
+  --limon-trazo: #A3E635;
+  --limon-solido: #BEF264;
+  --en-limon: #162604;
+  --fondo-limon: rgba(163, 230, 53, 0.16);
+  --halo-limon: rgba(163, 230, 53, 0.26);
+
+  /* Coral suave */
+  --carmesi: #FDA4AF;
+  --carmesi-trazo: #FB7185;
+  --fondo-carmesi: rgba(251, 113, 133, 0.17);
+
+  /* Alias semánticos */
+  --azul-tinta: var(--lila-solido);
+  --azul-tinta-hover: var(--lila-hover);
+  --fondo-azul: var(--fondo-celeste);
+  --bermellon: var(--naranja-trazo);
+  --fondo-bermellon: var(--fondo-naranja);
+  --bosque: var(--limon-trazo);
+  --fondo-bosque: var(--fondo-limon);
+
+  /* Superficies, nodos y lienzo de puntos */
+  --fondo: var(--papel);
+  --superficie: var(--papel);
+  --elevada: var(--superficie-sec);
+  --texto: var(--tinta);
+  --en-color: #15192B;
+  --nodo-fondo: #212742;
+  --nodo-borde: #5C6899;
+  --arista: #55608F;
+  --punto-lienzo: rgba(125, 211, 252, 0.16);
+  --halo-ambiental-1: rgba(192, 132, 252, 0.1);
+  --halo-ambiental-2: rgba(56, 189, 248, 0.09);
+  --velo: rgba(9, 12, 24, 0.48);
+  --sombra-control: 0 1px 3px rgba(6, 9, 20, 0.28);
+  --sombra-flotante: 0 10px 28px rgba(6, 9, 20, 0.42);
+  --sombra-nodo: drop-shadow(0 3px 6px rgba(6, 9, 20, 0.36));
+
+  /* Sintaxis Python en Índigo */
+  --sintaxis-palabra: #D8B4FE;
+  --sintaxis-funcion: #67E8F9;
+  --sintaxis-numero: #FDBA74;
 }

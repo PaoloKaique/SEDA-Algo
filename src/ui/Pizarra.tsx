@@ -148,7 +148,7 @@ const NodoSVG = memo(function NodoSVG({ id, valor, estado, fe, candidato, alEleg
     {fe !== undefined && <g className="pastilla-fe" transform="translate(19 -19)" data-fe={fe}
       data-desbalance={Math.abs(fe) > 1}>
       <title>Factor de equilibrio: {fe}</title>
-      <rect x="-10" y="-8" width="24" height="16" rx="0" />
+      <rect x="-11" y="-8" width="26" height="16" rx="8" />
       <text x="2" textAnchor="middle" dominantBaseline="central">{fe > 0 ? '+' : ''}{fe}</text>
     </g>}
   </g>;
@@ -170,13 +170,13 @@ const NodoBSVG = memo(function NodoBSVG({ id, claves, estado, celdaActiva, celda
     data-candidato={interactivo ? 'true' : undefined}
     onPointerDown={interactivo ? evento => evento.stopPropagation() : undefined}
     onClick={interactivo ? () => alElegir?.(id) : undefined}>
-    <rect className="caja-b" x={xInicio} y={yInicio} width={ancho} height={ALTO_NODO_B} rx={0} />
+    <rect className="caja-b" x={xInicio} y={yInicio} width={ancho} height={ALTO_NODO_B} rx={8} />
     {claves.map((clave, i) => {
       const cx = xInicio + i * ANCHO_CELDA_B;
       const tipoCelda = celdaMediana === i ? 'mediana' : celdaActiva === i ? 'activa' : undefined;
       return <g key={i} className="celda-b" data-celda={tipoCelda}>
-        {tipoCelda && <rect className="celda-b__fondo" x={cx + 1.5} y={yInicio + 1.5}
-          width={ANCHO_CELDA_B - 3} height={ALTO_NODO_B - 3} rx={0} />}
+        {tipoCelda && <rect className="celda-b__fondo" x={cx + 2} y={yInicio + 2}
+          width={ANCHO_CELDA_B - 4} height={ALTO_NODO_B - 4} rx={6} />}
         {i > 0 && <line className="divisor-b" x1={cx} y1={yInicio} x2={cx} y2={yInicio + ALTO_NODO_B} />}
         <text x={cx + ANCHO_CELDA_B / 2} y={0} textAnchor="middle" dominantBaseline="central">{clave}</text>
       </g>;
@@ -184,7 +184,7 @@ const NodoBSVG = memo(function NodoBSVG({ id, claves, estado, celdaActiva, celda
     {celdaMediana !== undefined && <g className="insignia-mediana"
       transform={`translate(${xInicio + celdaMediana * ANCHO_CELDA_B + ANCHO_CELDA_B / 2} ${yInicio - 10})`}>
       <title>Clave mediana que subirá al padre al dividir el nodo</title>
-      <rect x="-24" y="-8" width="48" height="16" rx="0" />
+      <rect x="-25" y="-8" width="50" height="16" rx="8" />
       <text textAnchor="middle" dominantBaseline="central">↑ sube</text>
     </g>}
   </g>;
@@ -659,7 +659,7 @@ export const Pizarra = memo(function Pizarra({
                   data-enfoque={enfocada ? 'true' : undefined}>
                   <line x1={o.x} y1={o.y} x2={d.x} y2={d.y} />
                   <g className="peso-arista" transform={`translate(${mx} ${my})`}>
-                    <rect x="-13" y="-10" width="26" height="20" rx="0" />
+                    <rect x="-14" y="-10" width="28" height="20" rx="10" />
                     <text textAnchor="middle" dominantBaseline="central">{arista.peso}</text>
                   </g>
                 </g>;
@@ -690,10 +690,10 @@ export const Pizarra = memo(function Pizarra({
               ref={rutaFija}
               className="ruta-visitada-svg"
               fill="none"
-              stroke="#1D4ED8"
-              strokeOpacity={0.35}
-              strokeWidth={3}
-              strokeLinecap="butt"
+              stroke="var(--celeste-trazo)"
+              strokeOpacity={0.45}
+              strokeWidth={3.2}
+              strokeLinecap="round"
               strokeLinejoin="round"
               pointerEvents="none"
             />
@@ -701,10 +701,10 @@ export const Pizarra = memo(function Pizarra({
               ref={rutaNueva}
               className="ruta-visitada-svg"
               fill="none"
-              stroke="#1D4ED8"
-              strokeOpacity={0.35}
-              strokeWidth={3}
-              strokeLinecap="butt"
+              stroke="var(--celeste-trazo)"
+              strokeOpacity={0.45}
+              strokeWidth={3.2}
+              strokeLinecap="round"
               strokeLinejoin="round"
               pointerEvents="none"
             />
@@ -753,8 +753,10 @@ export const Pizarra = memo(function Pizarra({
         <span><i data-color="emitido" /> Aceptada (MST)</span>
         <span><i data-color="eliminar" /> Descartada (ciclo)</span>
       </> : <>
-        <span><i /> Normal</span><span><i data-color="activo" /> Activo</span>
-        <span><i data-color="emitido" /> Recorrido</span>
+        <span><i /> Normal</span>
+        <span><i data-color="visitado" /> Visitado</span>
+        <span><i data-color="activo" /> Activo</span>
+        <span><i data-color="emitido" /> Recorrido / Éxito</span>
         {modoB
           ? <span title="Nodo lleno con m claves antes de dividirse (Split)"><i data-color="desbalanceado" /> Desbalanceado</span>
           : <>
